@@ -1,0 +1,2 @@
+mixture_train.csv: 200 two-dimensional training observations (100 class 0, 100 class 1) from the canonical two-class Gaussian mixture simulation in ESL.mixture.rda (https://hastie.su.domains/ElemStatLearn/datasets/ESL.mixture.rda).
+mixture_grid.csv: 6,831 lattice points (69 x1 values by 99 x2 values) with exact true Bayes class-1 posterior probability (prob) and marginal density (marginal) from ESL.mixture.rda.

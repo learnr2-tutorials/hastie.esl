@@ -1,0 +1,1363 @@
+---
+title: "Additive Models, Trees, and Related Methods"
+subtitle: "Generalized additive logistic regression, cost-complexity tree pruning, adaptive regression splines, and surrogate splits on email spam and Los Angeles ozone."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 9
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(mgcv)
+library(rpart)
+library(earth)
+library(broom)
+library(scales)
+
+dir.create("data", showWarnings = FALSE)
+file.copy(
+  system.file("tutorials", "introduction", "data", "spam.csv", package = "hastie.esl"),
+  "data/spam.csv"
+)
+file.copy(
+  system.file("tutorials", "model-inference", "data", "laozone.csv", package = "hastie.esl"),
+  "data/laozone.csv"
+)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 9: Additive Models, Trees, and Related Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how generalized additive logistic models, cost-complexity pruned classification trees, multivariate adaptive regression splines, and surrogate splits balance smoothness, local interactions, and missing-sensor resilience across `4,601` emails and `330` Los Angeles daily ozone records. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `additive-models-trees`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Additive Models, Trees, and Related Methods"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named additive-models-trees. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Additive Models, Trees, and Related Methods\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Unrestricted nonparametric regression breaks down in moderate dimensions unless structural assumptions tame the feature space. Chapter 9 bypasses that curse of dimensionality through three structured approximations: smooth coordinate-wise sums $g(\mu(X)) = \alpha + \sum_{j=1}^p f_j(X_j)$, recursive axis-aligned rectangular partitions, and adaptive piecewise-linear hinge expansions.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[mgcv](https://cran.r-project.org/package=mgcv)**, **[rpart](https://cran.r-project.org/package=rpart)**, **[earth](https://cran.r-project.org/package=earth)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, mgcv, rpart, earth, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(mgcv)
+library(rpart)
+library(earth)
+library(broom)
+library(scales)
+```
+
+###
+
+In R's modeling ecosystem, **mgcv** estimates generalized additive models via penalized iteratively reweighted least squares, **rpart** implements Breiman et al.'s CART recursive partitioning and weakest-link pruning, and **earth** implements Friedman's MARS forward hinge search and generalized cross-validation backward deletion.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `additive-models-trees` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the additive-models-trees repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+additive-models-trees $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Comparing smooth additive curves against recursive binary trees on identical train-test splits exposes where each Inductive bias wins: additive models excel when dozens of inputs contribute smooth shifts on the log-odds scale, whereas trees isolate sharp local thresholds and handle missing predictors natively through surrogate splits.
+
+## Additive models and pruned trees for spam
+
+Hewlett-Packard Labs' `4,601`-message email benchmark pairs `57` word, punctuation, and capital-letter inputs with an official `3,065`-train / `1,536`-test indicator (`test`). This section pits an additive logistic model against cost-complexity pruned CART classification trees and asymmetric loss weighting.
+
+### Exercise 1
+
+Download `spam.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-1
+#| echo: false
+learnr2::question(
+  "Download spam.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+additive-models-trees $ ls data
+spam.csv
+```
+
+###
+
+Across `spam.csv`, `3,065` rows carry `test == 0` (`39.7%` spam) and `1,536` rows carry `test == 1` (`38.7%` spam, or `595` spam messages and `941` legitimate emails). Holding that exact `1,536`-email test set untouched lets us compare linear logistic regression, smooth GAMs, and pruned CART trees directly against Tables 9.1 and 9.3 of the chapter.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/spam.csv` without column-type messages, filters to the `3,065` training messages (`test == 0`), and summarizes `zero_share` (rounded to `3` decimal places), `median_val` (`2` decimals), `p90_val` (`2` decimals), and `max_val` (`1` decimal) across six key predictors: `charDollar`, `charExclamation`, `remove`, `free`, `hp`, and `capitalLong`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/spam.csv without column-type messages, filters to the 3,065 training messages (test == 0), and summarizes zero_share (rounded to 3 decimal places), median_val (2 decimals), p90_val (2 decimals), and max_val (1 decimal) across six key predictors: charDollar, charExclamation, remove, free, hp, and capitalLong. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-2-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  filter(test == 0) |>
+  select(charDollar, charExclamation, remove, free, hp, capitalLong) |>
+  pivot_longer(everything(), names_to = "feature", values_to = "value") |>
+  summarize(
+    zero_share = round(mean(value == 0), 3),
+    median_val = round(median(value), 2),
+    p90_val = round(quantile(value, 0.90), 2),
+    max_val = round(max(value), 1),
+    .by = feature
+  )
+```
+
+###
+
+Between `50.9%` (`charExclamation`) and `82.3%` (`remove`) of training emails sit at exactly zero on these token percentages, while `capitalLong` spans from a median of `15` up to a maximum run of `9,989` capital letters! Transforming every continuous input via $\log(x + 0.1)$ before fitting smooth splines compresses those extreme right tails while preserving the sharp contrast at zero.
+
+### Exercise 3
+
+Replace the code in that chunk to compare two binomial classifiers trained on `test == 0` and evaluated on `test == 1` at the `0.5` probability threshold:
+
+- `"Linear Logistic GLM"`: `glm(spam ~ . - test, family = binomial)` on raw features (wrapped in `suppressWarnings()` because near-separable rare words trigger fitted-probability boundary warnings).
+- `"Additive Logistic GAM"`: `gam(..., family = binomial)` on $\log(x + 0.1)$-transformed features across the `16` significant chapter predictors, putting penalized cubic regression splines (`s(..., bs = "cr", k = 5)`) on `charDollar`, `charExclamation`, `remove`, `free`, `hp`, and `capitalLong` plus linear terms on `our`, `over`, `internet`, `business`, `hpl`, `george`, `num1999`, `re`, `edu`, and `capitalTotal`.
+
+Display a two-row tibble with `model`, `test_error`, `false_pos_rate` (fraction of `spam == 0` predicted as `1`), and `false_neg_rate` (fraction of `spam == 1` predicted as `0`), rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to compare two binomial classifiers trained on test == 0 and evaluated on test == 1 at the 0.5 probability threshold: \"Linear Logistic GLM\" fit with glm(spam ~ . - test, family = binomial) on raw features, and \"Additive Logistic GAM\" fit with gam(..., family = binomial) on log(x + 0.1)-transformed features across the 16 significant chapter predictors using cubic regression splines s(..., bs = \"cr\", k = 5) on charDollar, charExclamation, remove, free, hp, and capitalLong plus linear terms on our, over, internet, business, hpl, george, num1999, re, edu, and capitalTotal. Display model, test_error, false_pos_rate, and false_neg_rate rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-3-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+spam_tr <- filter(spam, test == 0)
+spam_te <- filter(spam, test == 1)
+tr_log <- mutate(spam_tr, across(-c(spam, test), ~ log(.x + 0.1)))
+te_log <- mutate(spam_te, across(-c(spam, test), ~ log(.x + 0.1)))
+
+glm_fit <- suppressWarnings(glm(spam ~ . - test, data = spam_tr, family = binomial))
+gam_fit <- suppressWarnings(gam(
+  spam ~ s(charDollar, bs = "cr", k = 5) + s(charExclamation, bs = "cr", k = 5) +
+    s(remove, bs = "cr", k = 5) + s(free, bs = "cr", k = 5) +
+    s(hp, bs = "cr", k = 5) + s(capitalLong, bs = "cr", k = 5) +
+    our + over + internet + business + hpl + george + num1999 + re + edu + capitalTotal,
+  data = tr_log,
+  family = binomial
+))
+
+list(
+  `Linear Logistic GLM` = as.integer(predict(glm_fit, spam_te, type = "response") > 0.5),
+  `Additive Logistic GAM` = as.integer(predict(gam_fit, te_log, type = "response") > 0.5)
+) |>
+  imap_dfr(\(pred, nm) tibble(
+    model = nm,
+    test_error = round(mean(pred != spam_te$spam), 3),
+    false_pos_rate = round(mean(pred[spam_te$spam == 0] == 1), 3),
+    false_neg_rate = round(mean(pred[spam_te$spam == 1] == 0), 3)
+  ))
+```
+
+###
+
+An additive logistic model replaces straight log-odds slopes with smooth coordinate functions $\log\{\Pr(Y=1\mid X)/\Pr(Y=0\mid X)\} = \alpha + \sum_{j=1}^p f_j(X_j)$, estimated by weighted local scoring (iteratively smoothing working residuals $z_i = \hat{\eta}_i + (y_i - \hat{p}_i)/\{\hat{p}_i(1-\hat{p}_i)\}$ with weights $w_i = \hat{p}_i(1-\hat{p}_i)$). Even using just `16` inputs, `"Additive Logistic GAM"` cuts held-out `test_error` from `0.076` (`7.6%`, matching Chapter 9's linear logistic benchmark) down to `0.066` (`6.6%`).
+
+### Exercise 4
+
+Inspect how much curvature each of those six smooth terms uses in `"Additive Logistic GAM"`. Replace the code in that chunk to fit the same `gam()` model on `tr_log` and display `tidy(gam_fit)` sorted by `statistic` descending, with numeric columns rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-4
+#| echo: false
+learnr2::question(
+  "Inspect how much curvature each of those six smooth terms uses in \"Additive Logistic GAM\". Replace the code in that chunk to fit the same gam() model on tr_log and display tidy(gam_fit) sorted by statistic descending, with numeric columns rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-4-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  filter(test == 0) |>
+  mutate(across(-c(spam, test), ~ log(.x + 0.1))) |>
+  gam(
+    spam ~ s(charDollar, bs = "cr", k = 5) + s(charExclamation, bs = "cr", k = 5) +
+      s(remove, bs = "cr", k = 5) + s(free, bs = "cr", k = 5) +
+      s(hp, bs = "cr", k = 5) + s(capitalLong, bs = "cr", k = 5) +
+      our + over + internet + business + hpl + george + num1999 + re + edu + capitalTotal,
+    data = _,
+    family = binomial
+  ) |>
+  suppressWarnings() |>
+  tidy() |>
+  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
+  arrange(desc(statistic))
+```
+
+###
+
+Effective degrees of freedom (`edf`, analogous to $\text{trace}(S_j) - 1$) equal `1.000` when the roughness penalty shrinks `s(remove)` all the way to a straight line on the $\log(x + 0.1)$ scale, whereas `s(free)` (`edf = 3.798`) and `s(charExclamation)` (`edf = 3.539`) bend strongly near their `k - 1 = 4` ceiling to capture the steep jump between zero occurrences and positive counts.
+
+### Exercise 5
+
+Describe what this smooth-term summary table shows, and restate why additive logistic smooths outperform raw linear logistic regression on `spam.csv`.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-5
+#| echo: false
+learnr2::question(
+  "Describe what this smooth-term summary table shows, and restate why additive logistic smooths outperform raw linear logistic regression on spam.csv.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The six-row table reports the effective degrees of freedom (`edf`) and chi-square test statistics for the six cubic regression spline terms in the additive logistic model, led by `s(charExclamation)` (`statistic = 93.045`, `edf = 3.539`), `s(hp)` (`89.708`, `edf = 1.547`), and `s(charDollar)` (`87.648`, `edf = 1.603`). Because most email token percentages pile up at zero with long right tails, $\log(x + 0.1)$ transformation plus flexible `edf > 1` curves capture the sharp jump away from zero and lower held-out test error from `0.076` to `0.066`.
+
+###
+
+When misclassifying a legitimate message costs $L_{01}$ and missing a spam message costs $L_{10}$, the optimal Bayes rule flags spam only when $\hat{p}(X) > L_{01}/(L_{01} + L_{10})$ (for example, $10 / 11 \approx 0.909$ under a `10`-to-`1` penalty), trading lower sensitivity for much higher inbox specificity.
+
+### Exercise 6
+
+Now grow a deep CART classification tree on the raw `3,065` training emails (`test == 0`). Replace the code in that chunk to set `set.seed(909)` (fixing the random `10`-fold cross-validation partition inside **rpart**), fit `rpart(factor(spam) ~ . - test, method = "class", cp = 0.001)`, and print its cost-complexity table (`cptable`) as a tibble with an added `leaves` column (`nsplit + 1L`) and decimal columns rounded to `4` places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-6
+#| echo: false
+learnr2::question(
+  "Now grow a deep CART classification tree on the raw 3,065 training emails (test == 0). Replace the code in that chunk to set set.seed(909), fit rpart(factor(spam) ~ . - test, method = \"class\", cp = 0.001), and print its cost-complexity table (cptable) as a tibble with an added leaves column (nsplit + 1L) and decimal columns rounded to 4 places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-6-answer
+#| echo: true
+set.seed(909)
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  filter(test == 0) |>
+  rpart(factor(spam) ~ . - test, data = _, method = "class", cp = 0.001) |>
+  pluck("cptable") |>
+  as_tibble() |>
+  mutate(
+    leaves = nsplit + 1L,
+    across(where(is.double), ~ round(.x, 4))
+  )
+```
+
+###
+
+Classification trees split nodes using differentiable Gini impurity $\sum_{k=1}^K \hat{p}_{mk}(1 - \hat{p}_{mk})$ (`2p(1 - p)` for binary outcomes) because Gini rewards pure child nodes even when overall majority-vote error stays flat. In `cptable`, both training `rel error` (`1.0000` down to `0.1363`) and `10`-fold cross-validated `xerror` are scaled relative to the `1`-leaf root error (`0.3974`, the training spam share).
+
+### Exercise 7
+
+Select the pruned tree size under Breiman et al.'s cost-complexity criterion $C_\alpha(T) = \sum_{m=1}^{|T|} N_m Q_m(T) + \alpha |T|$. Replace the code in that chunk to find the `cptable` row with minimum `xerror`, compute `one_se_cutoff = min_xerror + xstd`, select the smallest tree (`leaves`) with `xerror <= one_se_cutoff`, and display a one-row summary with `cv_min_leaves`, `min_xerror`, `one_se_cutoff`, `chosen_1se_leaves`, and `chosen_1se_cp` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-7
+#| echo: false
+learnr2::question(
+  "Select the pruned tree size under Breiman et al.'s cost-complexity criterion. Replace the code in that chunk to find the cptable row with minimum xerror, compute one_se_cutoff = min_xerror + xstd, select the smallest tree (leaves) with xerror <= one_se_cutoff, and display a one-row summary with cv_min_leaves, min_xerror, one_se_cutoff, chosen_1se_leaves, and chosen_1se_cp rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-7-answer
+#| echo: true
+set.seed(909)
+cpt <- read_csv("data/spam.csv", show_col_types = FALSE) |>
+  filter(test == 0) |>
+  rpart(factor(spam) ~ . - test, data = _, method = "class", cp = 0.001) |>
+  pluck("cptable") |>
+  as_tibble() |>
+  mutate(leaves = nsplit + 1L)
+
+min_row <- slice_min(cpt, xerror, n = 1, with_ties = FALSE)
+cutoff <- min_row$xerror + min_row$xstd
+row_1se <- cpt |>
+  filter(xerror <= cutoff) |>
+  slice_min(leaves, n = 1)
+
+tibble(
+  cv_min_leaves = min_row$leaves,
+  min_xerror = round(min_row$xerror, 4),
+  one_se_cutoff = round(cutoff, 4),
+  chosen_1se_leaves = row_1se$leaves,
+  chosen_1se_cp = round(row_1se$CP, 4)
+)
+```
+
+###
+
+Cross-validated relative error bottoms out at `0.2258` (`15` terminal leaves, `nsplit = 14`, `xstd = 0.0130`), while the `1`-SE rule (`xerror <= 0.2388`) collapses six weaker internal splits to yield a compact `9`-leaf tree at `CP = 0.0057`. Weakest-link pruning guarantees that every optimal subtree $T_\alpha$ lies along this nested `16`-step sequence.
+
+### Exercise 8
+
+Compare held-out confusion performance across `"Additive Logistic GAM"`, `"CV-Min CART (15 leaves)"`, `"1-SE CART (9 leaves)"`, and `"Unpruned CART (45 leaves)"` on the `1,536` test messages (`test == 1`). Replace the code in that chunk to display `model`, `test_error` (`3` decimals), `email_as_spam_pct` (percentage of all `1,536` test messages that are legitimate email wrongly flagged as spam, `1` decimal, matching Tables 9.1 and 9.3), `spam_as_email_pct` (`1` decimal), `specificity` (`3` decimals), and `sensitivity` (`3` decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-8
+#| echo: false
+learnr2::question(
+  "Compare held-out confusion performance across \"Additive Logistic GAM\", \"CV-Min CART (15 leaves)\", \"1-SE CART (9 leaves)\", and \"Unpruned CART (45 leaves)\" on the 1,536 test messages (test == 1). Replace the code in that chunk to display model, test_error (3 decimals), email_as_spam_pct (1 decimal), spam_as_email_pct (1 decimal), specificity (3 decimals), and sensitivity (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-8-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+spam_tr <- filter(spam, test == 0)
+spam_te <- filter(spam, test == 1)
+tr_log <- mutate(spam_tr, across(-c(spam, test), ~ log(.x + 0.1)))
+te_log <- mutate(spam_te, across(-c(spam, test), ~ log(.x + 0.1)))
+
+gam_fit <- suppressWarnings(gam(
+  spam ~ s(charDollar, bs = "cr", k = 5) + s(charExclamation, bs = "cr", k = 5) +
+    s(remove, bs = "cr", k = 5) + s(free, bs = "cr", k = 5) +
+    s(hp, bs = "cr", k = 5) + s(capitalLong, bs = "cr", k = 5) +
+    our + over + internet + business + hpl + george + num1999 + re + edu + capitalTotal,
+  data = tr_log,
+  family = binomial
+))
+
+set.seed(909)
+tree_full <- rpart(factor(spam) ~ . - test, data = spam_tr, method = "class", cp = 0.001)
+cpt <- as_tibble(tree_full$cptable)
+min_idx <- which.min(cpt$xerror)
+idx_1se <- which(cpt$xerror <= cpt$xerror[min_idx] + cpt$xstd[min_idx])[1]
+
+list(
+  `Additive Logistic GAM` = as.integer(predict(gam_fit, te_log, type = "response") > 0.5),
+  `CV-Min CART (15 leaves)` = as.integer(as.character(predict(prune(tree_full, cp = cpt$CP[min_idx]), spam_te, type = "class"))),
+  `1-SE CART (9 leaves)` = as.integer(as.character(predict(prune(tree_full, cp = cpt$CP[idx_1se]), spam_te, type = "class"))),
+  `Unpruned CART (45 leaves)` = as.integer(as.character(predict(tree_full, spam_te, type = "class")))
+) |>
+  imap_dfr(\(pred, nm) tibble(
+    model = nm,
+    test_error = round(mean(pred != spam_te$spam), 3),
+    email_as_spam_pct = round(100 * mean(spam_te$spam == 0 & pred == 1), 1),
+    spam_as_email_pct = round(100 * mean(spam_te$spam == 1 & pred == 0), 1),
+    specificity = round(mean(pred[spam_te$spam == 0] == 0), 3),
+    sensitivity = round(mean(pred[spam_te$spam == 1] == 1), 3)
+  ))
+```
+
+###
+
+Even the best cross-validated `15`-leaf CART tree (`test_error = 0.087`, `email_as_spam_pct = 3.2%`, `spam_as_email_pct = 5.5%`) suffers nearly a one-third higher error rate than `"Additive Logistic GAM"` (`test_error = 0.066`, `specificity = 0.953`, `sensitivity = 0.903`). Because binary trees split observations in half at every node, recreating an additive sum of `16` token effects would require repeating identical secondary splits across dozens of branches that quickly run out of data.
+
+### Exercise 9
+
+Test Chapter 9's asymmetric loss prescription (`L01 = 5` penalty for discarding good email versus `L10 = 1` for missing spam) directly inside tree growing (`parms = list(loss = matrix(c(0, 5, 1, 0), nrow = 2, byrow = TRUE))`, `cp = 0.005`, `set.seed(909)`). Replace the code in that chunk to compare `"Equal Loss (1:1)"` (`15`-leaf CV-min tree) against `"Asymmetric Loss (5:1)"` on `spam_te`, displaying `loss_scheme`, `test_error`, `false_positives` (integer count out of `941` legitimate emails), `false_negatives` (integer count out of `595` spam messages), `specificity`, and `sensitivity`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-9
+#| echo: false
+learnr2::question(
+  "Test Chapter 9's asymmetric loss prescription (L01 = 5 penalty for discarding good email versus L10 = 1 for missing spam) directly inside tree growing (parms = list(loss = matrix(c(0, 5, 1, 0), nrow = 2, byrow = TRUE)), cp = 0.005, set.seed(909)). Replace the code in that chunk to compare \"Equal Loss (1:1)\" (15-leaf CV-min tree) against \"Asymmetric Loss (5:1)\" on spam_te, displaying loss_scheme, test_error, false_positives, false_negatives, specificity, and sensitivity. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-9-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+spam_tr <- filter(spam, test == 0)
+spam_te <- filter(spam, test == 1)
+
+set.seed(909)
+tree_full <- rpart(factor(spam) ~ . - test, data = spam_tr, method = "class", cp = 0.001)
+cpt <- as_tibble(tree_full$cptable)
+tree_eq <- prune(tree_full, cp = cpt$CP[which.min(cpt$xerror)])
+
+set.seed(909)
+tree_loss5 <- rpart(
+  factor(spam) ~ . - test,
+  data = spam_tr,
+  method = "class",
+  parms = list(loss = matrix(c(0, 5, 1, 0), nrow = 2, byrow = TRUE)),
+  cp = 0.005
+)
+
+list(
+  `Equal Loss (1:1)` = as.integer(as.character(predict(tree_eq, spam_te, type = "class"))),
+  `Asymmetric Loss (5:1)` = as.integer(as.character(predict(tree_loss5, spam_te, type = "class")))
+) |>
+  imap_dfr(\(pred, nm) tibble(
+    loss_scheme = nm,
+    test_error = round(mean(pred != spam_te$spam), 3),
+    false_positives = sum(spam_te$spam == 0 & pred == 1),
+    false_negatives = sum(spam_te$spam == 1 & pred == 0),
+    specificity = round(mean(pred[spam_te$spam == 0] == 0), 3),
+    sensitivity = round(mean(pred[spam_te$spam == 1] == 1), 3)
+  ))
+```
+
+###
+
+In two-class Gini splitting, multiplying the impurity formula directly by symmetric $L_{01} + L_{10}$ changes nothing, so **rpart** incorporates unequal losses by reweighting class priors during tree growth! Weighting false positives `5`-to-`1` slashes wrongly quarantined legitimate emails from `49` down to `18` (`specificity` jumps from `0.948` to `0.981`) at the cost of letting `62` extra junk messages through (`false_negatives` rises from `84` to `146`).
+
+### Exercise 10
+
+Make a rough line-and-point plot of CART misclassification rate across all `15` nontrivial pruned tree sizes (`leaves >= 2`, from `2` to `45` terminal nodes), plotting both `10`-fold cross-validation error (`xerror * mean(spam_tr$spam == 1)`, with $\pm 1$ SE vertical error bars `xstd * mean(spam_tr$spam == 1)`) and held-out test error, plus a horizontal dashed line marking `"Additive Logistic GAM"` test error (`0.0664`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-10
+#| echo: false
+learnr2::question(
+  "Make a rough line-and-point plot of CART misclassification rate across all 15 nontrivial pruned tree sizes (leaves >= 2, from 2 to 45 terminal nodes), plotting both 10-fold cross-validation error (with +/- 1 SE vertical error bars) and held-out test error, plus a horizontal dashed line marking \"Additive Logistic GAM\" test error. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-10-answer
+#| echo: true
+#| fig-alt: "Line and point chart of misclassification rate against terminal leaf count from 2 to 45 leaves on spam.csv, comparing 10-fold CV error with 1-SE bars against held-out test error, with a dashed horizontal line near 0.066 for the Additive Logistic GAM. Both CART curves drop steeply from 0.21 to about 0.09 around 15 leaves and stay flat well above the GAM line."
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+spam_tr <- filter(spam, test == 0)
+spam_te <- filter(spam, test == 1)
+tr_log <- mutate(spam_tr, across(-c(spam, test), ~ log(.x + 0.1)))
+te_log <- mutate(spam_te, across(-c(spam, test), ~ log(.x + 0.1)))
+
+gam_err <- suppressWarnings(gam(
+  spam ~ s(charDollar, bs = "cr", k = 5) + s(charExclamation, bs = "cr", k = 5) +
+    s(remove, bs = "cr", k = 5) + s(free, bs = "cr", k = 5) +
+    s(hp, bs = "cr", k = 5) + s(capitalLong, bs = "cr", k = 5) +
+    our + over + internet + business + hpl + george + num1999 + re + edu + capitalTotal,
+  data = tr_log,
+  family = binomial
+)) |>
+  predict(te_log, type = "response") |>
+  (\(p) mean((p > 0.5) != te_log$spam))()
+
+set.seed(909)
+tree_full <- rpart(factor(spam) ~ . - test, data = spam_tr, method = "class", cp = 0.001)
+root_err <- mean(spam_tr$spam == 1)
+
+as_tibble(tree_full$cptable) |>
+  mutate(
+    leaves = nsplit + 1L,
+    cv_err = xerror * root_err,
+    cv_se = xstd * root_err,
+    test_err = map_dbl(CP, \(cval) {
+      pr <- predict(prune(tree_full, cp = cval), spam_te, type = "class")
+      mean(as.integer(as.character(pr)) != spam_te$spam)
+    })
+  ) |>
+  filter(leaves >= 2) |>
+  pivot_longer(c(cv_err, test_err), names_to = "series", values_to = "error") |>
+  ggplot(aes(x = leaves, y = error, color = series)) +
+  geom_errorbar(
+    data = \(d) filter(d, series == "cv_err"),
+    aes(ymin = error - cv_se, ymax = error + cv_se),
+    width = 0.8
+  ) +
+  geom_line() +
+  geom_point() +
+  geom_hline(yintercept = gam_err, linetype = "dashed")
+```
+
+###
+
+Dropping the `1`-leaf majority-class stump (`38.7%` error) brings the active `5%` to `22%` misclassification range into sharp focus: `10`-fold CV error and held-out test error track each other within half a percentage point across the entire pruning trajectory, plateauing near `8.7%` while never reaching the `6.6%` additive GAM floor.
+
+### Exercise 11
+
+Polish that pruning trajectory into a publication-ready graphic. Label the two series `"10-Fold Cross-Validation (±1 SE)"` and `"Held-Out Test Set (n = 1,536)"`, add vertical dotted callout lines or point highlights at `9` leaves (`1-SE` tree) and `15` leaves (`CV-Min` tree) plus a labeled horizontal dashed benchmark for `"Additive Logistic GAM (6.6%)"`, format the vertical axis as percentages (`scales::label_percent(accuracy = 1)`), apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `6.6%` vs `8.7%` and `10.0%`, clear axis titles, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-11
+#| echo: false
+learnr2::question(
+  "Polish that pruning trajectory into a publication-ready graphic. Label the two series \"10-Fold Cross-Validation (+/-1 SE)\" and \"Held-Out Test Set (n = 1,536)\", highlight 9 leaves (1-SE tree) and 15 leaves (CV-Min tree) alongside a labeled horizontal dashed benchmark for \"Additive Logistic GAM (6.6%)\", format the vertical axis as percentages, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 6.6% vs 8.7% and 10.0%, clear axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-11-answer
+#| echo: true
+#| fig-alt: "Line and point plot of misclassification rate (%) from 2 to 45 terminal leaves on the Spambase benchmark, comparing 10-Fold Cross-Validation (+/-1 SE) and Held-Out Test Set (n = 1,536). Vertical dotted guides mark the 1-SE tree at 9 leaves (10.0% test error) and CV-Min tree at 15 leaves (8.7% test error), while a horizontal dashed line marks the Additive Logistic GAM at 6.6%."
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+spam_tr <- filter(spam, test == 0)
+spam_te <- filter(spam, test == 1)
+tr_log <- mutate(spam_tr, across(-c(spam, test), ~ log(.x + 0.1)))
+te_log <- mutate(spam_te, across(-c(spam, test), ~ log(.x + 0.1)))
+
+gam_err <- suppressWarnings(gam(
+  spam ~ s(charDollar, bs = "cr", k = 5) + s(charExclamation, bs = "cr", k = 5) +
+    s(remove, bs = "cr", k = 5) + s(free, bs = "cr", k = 5) +
+    s(hp, bs = "cr", k = 5) + s(capitalLong, bs = "cr", k = 5) +
+    our + over + internet + business + hpl + george + num1999 + re + edu + capitalTotal,
+  data = tr_log,
+  family = binomial
+)) |>
+  predict(te_log, type = "response") |>
+  (\(p) mean((p > 0.5) != te_log$spam))()
+
+set.seed(909)
+tree_full <- rpart(factor(spam) ~ . - test, data = spam_tr, method = "class", cp = 0.001)
+root_err <- mean(spam_tr$spam == 1)
+
+as_tibble(tree_full$cptable) |>
+  mutate(
+    leaves = nsplit + 1L,
+    `10-Fold Cross-Validation (±1 SE)` = xerror * root_err,
+    cv_se = xstd * root_err,
+    `Held-Out Test Set (n = 1,536)` = map_dbl(CP, \(cval) {
+      pr <- predict(prune(tree_full, cp = cval), spam_te, type = "class")
+      mean(as.integer(as.character(pr)) != spam_te$spam)
+    })
+  ) |>
+  filter(leaves >= 2) |>
+  pivot_longer(
+    c(`10-Fold Cross-Validation (±1 SE)`, `Held-Out Test Set (n = 1,536)`),
+    names_to = "series",
+    values_to = "error"
+  ) |>
+  ggplot(aes(x = leaves, y = error, color = series)) +
+  geom_vline(xintercept = c(9, 15), linetype = "dotted", color = "grey55") +
+  geom_hline(yintercept = gam_err, linetype = "dashed", color = "grey25") +
+  geom_errorbar(
+    data = \(d) filter(d, series == "10-Fold Cross-Validation (±1 SE)"),
+    aes(ymin = error - cv_se, ymax = error + cv_se),
+    width = 0.7,
+    alpha = 0.7
+  ) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  annotate("text", x = 35, y = gam_err - 0.008, label = "Additive Logistic GAM (6.6%)", size = 3.2, color = "grey20") +
+  annotate("text", x = 9, y = 0.215, label = "1-SE (9)", size = 3, hjust = -0.15, color = "grey35") +
+  annotate("text", x = 15, y = 0.215, label = "CV-Min (15)", size = 3, hjust = -0.1, color = "grey35") +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "CART Pruning Error vs. Additive Logistic GAM Across 4,601 Emails",
+    subtitle = "Cost-complexity pruning levels off at 8.7% test error (15 leaves) and 10.0% (1-SE, 9 leaves),\ntrailing the smooth additive logistic GAM benchmark (6.6%)",
+    x = "Number of Terminal Leaves in Pruned Classification Tree",
+    y = "Misclassification Rate",
+    color = NULL,
+    caption = "Source: Hewlett-Packard Labs Spambase benchmark (3,065 training / 1,536 test emails)"
+  )
+```
+
+###
+
+Notice that cross-validation inside CART indexes subtrees by the complexity penalty $\alpha$ (`CP`), not leaf count directly: trees grown inside different CV folds at the same $\alpha$ can differ slightly in size, yet projecting onto the original tree's leaf count $|T_\alpha|$ yields a remarkably faithful estimate of unseen test error.
+
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line-and-point chart plots `10`-fold cross-validation misclassification rate (with `1`-standard-error bars) and held-out test misclassification rate across pruned CART trees ranging from `2` to `45` terminal leaves on the `4,601`-email Spambase dataset. Both curves drop steeply from above `21%` at `2` leaves down to `10.0%` test error at the `9`-leaf `1`-SE tree and `8.7%` at the `15`-leaf CV-minimum tree, flattening out well above the `6.6%` dashed benchmark achieved by the smooth additive logistic GAM.
+
+###
+
+High variance under small sample perturbations and step-function discontinuities limit single trees even more severely in continuous regression, motivating Friedman's continuous hinge modification of CART in Section 9.4.
+
+### Exercise 13
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add spam GAM and pruned CART analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: additive-models-and-pruned-trees-for-spam-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add spam GAM and pruned CART analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+additive-models-trees $ git log --oneline -3
+b7c8d9e Add spam GAM and pruned CART analysis
+a1b2c3d Initial setup
+```
+
+###
+
+Where GAMs fit global smooths across predetermined inputs without automatic interaction discovery, *Multivariate Adaptive Regression Splines* (`MARS`) adaptively selects both nonlinear knot locations and local pairwise interactions from data.
+
+## Adaptive regression splines and surrogate splits for ozone
+
+Leo Breiman compiled `330` complete daily air-quality and meteorological records across the Los Angeles basin in `1976` (`laozone.csv`) to study nonlinear photochemical smog formation. This section fits additive and interactive MARS models via **earth** and tests CART's surrogate-split mechanism when the primary temperature sensor drops out at prediction time.
+
+### Exercise 1
+
+Download `laozone.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/laozone.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-1
+#| echo: false
+learnr2::question(
+  "Download laozone.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/laozone.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+additive-models-trees $ ls data
+laozone.csv  spam.csv
+```
+
+###
+
+Daily Upland maximum one-hour ozone (`ozone`, ranging from `1` to `38` parts per million with a median of `10` ppm) forms through ultraviolet photolysis trapped beneath thermal inversions over the San Gabriel Mountains, creating threshold-like kinks in temperature and pressure gradients.
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/laozone.csv` without column-type messages and displays its `10` columns with `glimpse()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/laozone.csv without column-type messages and displays its 10 columns with glimpse(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-2-answer
+#| echo: true
+read_csv("data/laozone.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Alongside `ozone` (ppm), the nine meteorological inputs measure Vandenberg `500`-millibar pressure height (`vh`, meters), LAX `wind` speed (mph), `humidity` (%), Sandburg air temperature (`temp`, degrees F), LAX inversion base height (`ibh`, feet), Daggett onshore-offshore pressure gradient (`dpg`, mm Hg), LAX inversion base temperature (`ibt`, degrees F), visibility (`vis`, miles), and day of year (`doy`, `3` to `365`).
+
+### Exercise 3
+
+Split `laozone.csv` reproducibly into `230` training days (`set.seed(909)`, `sample(nrow(ozone), 230)`) and `100` held-out test days, then compute on the `230` training rows each predictor's Pearson correlation with `ozone` (`cor_ozone`) and with `temp` (`cor_temp`), rounded to `3` decimal places and sorted by `abs(cor_ozone)` descending. Replace the code in that chunk and render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-3
+#| echo: false
+learnr2::question(
+  "Split laozone.csv reproducibly into 230 training days (set.seed(909), sample(nrow(ozone), 230)) and 100 held-out test days, then compute on the 230 training rows each predictor's Pearson correlation with ozone (cor_ozone) and with temp (cor_temp), rounded to 3 decimal places and sorted by abs(cor_ozone) descending. Replace the code in that chunk and render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-3-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+oz_tr |>
+  summarize(
+    across(
+      -ozone,
+      list(
+        cor_ozone = ~ round(cor(.x, ozone), 3),
+        cor_temp = ~ round(cor(.x, temp), 3)
+      ),
+      .names = "{.col}__{.fn}"
+    )
+  ) |>
+  pivot_longer(everything(), names_to = c("predictor", ".value"), names_sep = "__") |>
+  arrange(desc(abs(cor_ozone)))
+```
+
+###
+
+Two patterns stand out immediately: Sandburg `temp` leads ozone correlation ($r = 0.806$) while correlating strongly with inversion base temperature `ibt` ($r = 0.871$) and pressure height `vh` ($r = 0.796$), whereas calendar `doy` shows near-zero linear correlation ($r = 0.033$) because summer smog rises from January to July and falls back in autumn!
+
+### Exercise 4
+
+Fit an additive (`degree = 1`) MARS model on `oz_tr` using `earth(ozone ~ ., data = oz_tr, degree = 1)`. Replace the code in that chunk to print a tibble of the selected reflected hockey-stick basis functions (`term` and `estimate`, rounded to `3` decimal places) with `gcv` (`2` decimals), `grsq` (`3` decimals), and `rsq` (`3` decimals) attached as columns. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-4
+#| echo: false
+learnr2::question(
+  "Fit an additive (degree = 1) MARS model on oz_tr using earth(ozone ~ ., data = oz_tr, degree = 1). Replace the code in that chunk to print a tibble of the selected reflected hockey-stick basis functions (term and estimate, rounded to 3 decimal places) with gcv (2 decimals), grsq (3 decimals), and rsq (3 decimals) attached as columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-4-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+mars1 <- earth(ozone ~ ., data = oz_tr, degree = 1)
+
+tibble(
+  term = rownames(mars1$coefficients),
+  estimate = round(as.numeric(mars1$coefficients), 3),
+  gcv = round(mars1$gcv, 2),
+  grsq = round(mars1$grsq, 3),
+  rsq = round(mars1$rsq, 3)
+)
+```
+
+###
+
+MARS builds candidate pairs of reflected linear splines $(X_j - t)_+ = \max(0, X_j - t)$ and $(t - X_j)_+ = \max(0, t - X_j)$ at observed data knots and prunes the forward expansion by minimizing Generalized Cross-Validation $\text{GCV}(\lambda) = \text{RSS} / \{N(1 - M(\lambda)/N)^2\}$, charging `2` extra effective parameters per additive knot (`3` when interactions are allowed). Look how MARS uncovers what Pearson $r = 0.033$ missed completely: `h(73-doy)` (`-0.110`) and `h(doy-118)` (`-0.030`) form a winter/autumn penalty tent around peak smog season, while `h(temp-57)` (`+0.439`) turns ozone sharply upward only above `57`°F!
+
+### Exercise 5
+
+Allow pairwise tensor-product hinge interactions by fitting `earth(ozone ~ ., data = oz_tr, degree = 2)`. Replace the code in that chunk to display `term`, `estimate` (rounded to `5` decimal places so small product-hinge slopes stay visible), `gcv` (`2` decimals), `grsq` (`3` decimals), and `rsq` (`3` decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-5
+#| echo: false
+learnr2::question(
+  "Allow pairwise tensor-product hinge interactions by fitting earth(ozone ~ ., data = oz_tr, degree = 2). Replace the code in that chunk to display term, estimate (rounded to 5 decimal places), gcv (2 decimals), grsq (3 decimals), and rsq (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-5-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+mars2 <- earth(ozone ~ ., data = oz_tr, degree = 2)
+
+tibble(
+  term = rownames(mars2$coefficients),
+  estimate = round(as.numeric(mars2$coefficients), 5),
+  gcv = round(mars2$gcv, 2),
+  grsq = round(mars2$grsq, 3),
+  rsq = round(mars2$rsq, 3)
+)
+```
+
+###
+
+Each second-degree term multiplies an existing basis function by a new predictor's hinge (never the same variable twice, preventing wild polynomial boundary blowups), such as `h(temp-54)*h(10-dpg)` (`+0.01222`) and `h(53-humidity)*h(temp-54)` (`-0.02415`). Because hinges equal zero over part of their domain, their product operates *locally* inside a single corner of feature space rather than distorting predictions everywhere, nudging GCV $R^2$ (`grsq`) from `0.790` to `0.800`.
+
+### Exercise 6
+
+Benchmark all four regression learners on the `230` training days and `100` held-out test days (`set.seed(909)` for both the data split and `rpart(ozone ~ ., cp = 0.01)`): `"Linear OLS"`, `"CART Regression Tree"`, `"Additive MARS (degree = 1)"`, and `"Interactive MARS (degree = 2)"`. Replace the code in that chunk to display `model`, `train_rmse` (`2` decimals), `test_rmse` (`2` decimals), and held-out `test_rsq` (`3` decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-6
+#| echo: false
+learnr2::question(
+  "Benchmark all four regression learners on the 230 training days and 100 held-out test days (set.seed(909) for both the data split and rpart(ozone ~ ., cp = 0.01)): \"Linear OLS\", \"CART Regression Tree\", \"Additive MARS (degree = 1)\", and \"Interactive MARS (degree = 2)\". Replace the code in that chunk to display model, train_rmse (2 decimals), test_rmse (2 decimals), and held-out test_rsq (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-6-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+idx <- sample(nrow(ozone), 230)
+oz_tr <- ozone[idx, ]
+oz_te <- ozone[-idx, ]
+
+ols_oz <- lm(ozone ~ ., data = oz_tr)
+set.seed(909)
+rtree_oz <- rpart(ozone ~ ., data = oz_tr, cp = 0.01)
+mars1 <- earth(ozone ~ ., data = oz_tr, degree = 1)
+mars2 <- earth(ozone ~ ., data = oz_tr, degree = 2)
+
+list(
+  `Linear OLS` = list(predict(ols_oz, oz_tr), predict(ols_oz, oz_te)),
+  `CART Regression Tree` = list(predict(rtree_oz, oz_tr), predict(rtree_oz, oz_te)),
+  `Additive MARS (degree = 1)` = list(as.numeric(predict(mars1, oz_tr)), as.numeric(predict(mars1, oz_te))),
+  `Interactive MARS (degree = 2)` = list(as.numeric(predict(mars2, oz_tr)), as.numeric(predict(mars2, oz_te)))
+) |>
+  imap_dfr(\(preds, nm) tibble(
+    model = nm,
+    train_rmse = round(sqrt(mean((oz_tr$ozone - preds[[1]])^2)), 2),
+    test_rmse = round(sqrt(mean((oz_te$ozone - preds[[2]])^2)), 2),
+    test_rsq = round(1 - sum((oz_te$ozone - preds[[2]])^2) / sum((oz_te$ozone - mean(oz_te$ozone))^2), 3)
+  ))
+```
+
+###
+
+Section 9.4.3 shows that replacing MARS's continuous hinges $(x - t)_+$ with step functions $I(x > t)$ and deleting each parent term upon multiplication recovers the exact CART algorithm! Retaining continuous piecewise-linear splines and additive terms lets `"Additive MARS (degree = 1)"` (`test_rmse = 4.40` ppm, `test_rsq = 0.721`) and `"Interactive MARS (degree = 2)"` (`4.65` ppm, `0.688`) handily beat both `"Linear OLS"` (`5.04` ppm) and `"CART Regression Tree"` (`5.10` ppm).
+
+### Exercise 7
+
+In your own words, restate how MARS constructs and prunes its basis functions, and summarize what the test-set comparison showed across OLS, CART, and MARS on `laozone.csv`.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-7
+#| echo: false
+learnr2::question(
+  "In your own words, restate how MARS constructs and prunes its basis functions, and summarize what the test-set comparison showed across OLS, CART, and MARS on laozone.csv.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+MARS adds reflected piecewise-linear hockey-stick hinge pairs $(x - t)_+$ and $(t - x)_+$ (plus optional local pairwise products) in a greedy forward pass, then prunes unneeded terms backward using Generalized Cross-Validation (`GCV`), which penalizes both coefficients and knot selection. On the `100` held-out Los Angeles ozone days, continuous-hinge MARS lowers test RMSE to `4.40` ppm (`degree = 1`, `test_rsq = 0.721`) and `4.65` ppm (`degree = 2`), beating both linear OLS (`5.04` ppm) and discontinuous CART (`5.10` ppm).
+
+###
+
+Two other tree-related methods in Chapter 9 attack CART's rigid binary fragmentation from complementary angles: the *Patient Rule Induction Method* (`PRIM`) peels off just `5%` to `10%` of observations per box face to hunt high-response bumps patiently, while *Hierarchical Mixtures of Experts* (`HME`) replace hard step splits with smooth logistic gating networks trained via the EM algorithm.
+
+### Exercise 8
+
+Where trees truly shine operationally is handling missing predictor values without discarding rows (`Section 9.6`). Inspect the primary and surrogate split candidates stored at the root split of `rtree_oz` by printing the first `10` rows of `rtree_oz$splits` as a tibble with `variable = rownames(rtree_oz$splits)[1:10]` and numeric columns rounded to `3` decimal places. Replace the code in that chunk and render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-8
+#| echo: false
+learnr2::question(
+  "Inspect the primary and surrogate split candidates stored at the root split of rtree_oz by printing the first 10 rows of rtree_oz$splits as a tibble with variable = rownames(rtree_oz$splits)[1:10] and numeric columns rounded to 3 decimal places. Replace the code in that chunk and render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-8-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+set.seed(909)
+rtree_oz <- rpart(ozone ~ ., data = oz_tr, cp = 0.01)
+
+as_tibble(rtree_oz$splits[1:10, ]) |>
+  mutate(
+    variable = rownames(rtree_oz$splits)[1:10],
+    across(where(is.numeric), ~ round(.x, 3)),
+    .before = 1
+  )
+```
+
+###
+
+Rows `1` to `5` (`count = 230`) list competing primary root splits led by `temp < 67.5` (`improve = 0.580`), while rows `6` to `10` (`count = 0`) list ordered *surrogate splits* designed to mimic that exact left-right `temp < 67.5` partition whenever `temp` is missing! Top surrogate `ibt < 192` agrees with the primary `temp < 67.5` branch on `87.0%` (`improve = 0.870`, adjusted agreement `adj = 0.620`) of training days, followed closely by `vh < 5,795` (`86.1%` agreement).
+
+### Exercise 9
+
+Simulate a complete failure of the Sandburg temperature sensor on all `100` held-out test days (`temp = NA_real_`) under a Missing Completely at Random (`MCAR`) scenario, comparing four test-time strategies:
+
+- `"CART (Observed temp)"`: `rtree_oz` evaluated on intact `oz_te`.
+- `"CART Surrogate Splits (temp = NA)"`: `rtree_oz` evaluated directly on `oz_te` with `temp = NA_real_`.
+- `"CART + Median Imputation (temp = NA)"`: `rtree_oz` evaluated after substituting `median(oz_tr$temp)` (`62`°F).
+- `"OLS + Median Imputation (temp = NA)"`: `ols_oz` evaluated after substituting `median(oz_tr$temp)`.
+
+Replace the code in that chunk to return `method`, `test_rmse`, and `rmse_increase` (change relative to `"CART (Observed temp)"`), rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-9
+#| echo: false
+learnr2::question(
+  "Simulate a complete failure of the Sandburg temperature sensor on all 100 held-out test days (temp = NA_real_), comparing four test-time strategies: \"CART (Observed temp)\", \"CART Surrogate Splits (temp = NA)\", \"CART + Median Imputation (temp = NA)\" using median(oz_tr$temp), and \"OLS + Median Imputation (temp = NA)\". Replace the code in that chunk to return method, test_rmse, and rmse_increase rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-9-answer
+#| echo: true
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+idx <- sample(nrow(ozone), 230)
+oz_tr <- ozone[idx, ]
+oz_te <- ozone[-idx, ]
+
+ols_oz <- lm(ozone ~ ., data = oz_tr)
+set.seed(909)
+rtree_oz <- rpart(ozone ~ ., data = oz_tr, cp = 0.01)
+
+oz_te_na <- mutate(oz_te, temp = NA_real_)
+oz_te_med <- mutate(oz_te, temp = median(oz_tr$temp))
+
+tibble(
+  method = c(
+    "CART (Observed temp)",
+    "CART Surrogate Splits (temp = NA)",
+    "CART + Median Imputation (temp = NA)",
+    "OLS + Median Imputation (temp = NA)"
+  ),
+  test_rmse = round(c(
+    sqrt(mean((oz_te$ozone - predict(rtree_oz, oz_te))^2)),
+    sqrt(mean((oz_te$ozone - predict(rtree_oz, oz_te_na))^2)),
+    sqrt(mean((oz_te$ozone - predict(rtree_oz, oz_te_med))^2)),
+    sqrt(mean((oz_te$ozone - predict(ols_oz, oz_te_med))^2))
+  ), 2)
+) |>
+  mutate(rmse_increase = round(test_rmse - first(test_rmse), 2))
+```
+
+###
+
+Filling in `median(oz_tr$temp) = 62`°F forces every single test day down the cool `temp < 67.5` left branch of `rtree_oz`, inflating CART's test RMSE by `+2.28` ppm to `7.38` ppm (`6.18` ppm for OLS)! Routing missing-`temp` days via correlated `ibt` and `vh` surrogate splits limits the RMSE penalty to just `+0.84` ppm (`5.94` ppm), illustrating why Section 9.6 recommends predictive or surrogate exploitation of inter-feature correlation over naive univariate mean or median fill-in.
+
+### Exercise 10
+
+Make a rough two-panel plot comparing `"Additive MARS (degree = 1)"` and `"Interactive MARS (degree = 2)"` predicted ozone curves across `temp` (`30` to `93`°F) at three Daggett pressure-gradient settings (`dpg` equal to `-25`, `10`, and `45` mm Hg, holding all other predictors at their `oz_tr` medians), overlaid on a grey scatterplot of all `330` observed days. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-10
+#| echo: false
+learnr2::question(
+  "Make a rough two-panel plot comparing \"Additive MARS (degree = 1)\" and \"Interactive MARS (degree = 2)\" predicted ozone curves across temp (30 to 93 degrees F) at three Daggett pressure-gradient settings (dpg equal to -25, 10, and 45 mm Hg, holding all other predictors at their oz_tr medians), overlaid on a grey scatterplot of all 330 observed days. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-10-answer
+#| echo: true
+#| fig-alt: "Two-panel scatterplot and piecewise-linear curve plot of daily ozone against Sandburg temperature across 330 Los Angeles days, comparing Additive MARS (degree = 1) on the left and Interactive MARS (degree = 2) on the right across three dpg values (-25, 10, 45). Additive MARS draws parallel hockey-stick curves bending at 57 and 80 degrees F, while Interactive MARS stays flat below 54 degrees F and fans steeply upward for negative dpg (-25)."
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+mars1 <- earth(ozone ~ ., data = oz_tr, degree = 1)
+mars2 <- earth(ozone ~ ., data = oz_tr, degree = 2)
+med_oz <- summarize(oz_tr, across(everything(), median))
+
+expand_grid(temp = 30:93, dpg = c(-25, 10, 45)) |>
+  mutate(
+    vh = med_oz$vh, wind = med_oz$wind, humidity = med_oz$humidity,
+    ibh = med_oz$ibh, ibt = med_oz$ibt, vis = med_oz$vis, doy = med_oz$doy,
+    `Additive MARS (degree = 1)` = as.numeric(predict(mars1, pick(everything()))),
+    `Interactive MARS (degree = 2)` = as.numeric(predict(mars2, pick(everything())))
+  ) |>
+  pivot_longer(
+    c(`Additive MARS (degree = 1)`, `Interactive MARS (degree = 2)`),
+    names_to = "model",
+    values_to = "pred_ozone"
+  ) |>
+  ggplot(aes(x = temp, y = pred_ozone, color = factor(dpg))) +
+  geom_point(data = ozone, aes(x = temp, y = ozone), inherit.aes = FALSE, color = "grey70", alpha = 0.6) +
+  geom_line(linewidth = 1) +
+  facet_wrap(~ model)
+```
+
+###
+
+Look at the structural contrast between the two panels: `"Additive MARS (degree = 1)"` forces parallel hockey-stick kinks at `57`°F and `80`°F across all pressure gradients, whereas `"Interactive MARS (degree = 2)"` stays flat below the `54`°F photochemical threshold and then fans sharply apart above `54`°F via `h(temp-54)*h(10-dpg)`!
+
+### Exercise 11
+
+Polish that two-panel figure into a publication-ready graphic. Give the three pressure-gradient regimes clear meteorological labels (`"Offshore / Stagnant (dpg = -25 mm Hg)"`, `"Weak Gradient (dpg = 10 mm Hg)"`, `"Strong Onshore Breeze (dpg = 45 mm Hg)"`), add a vertical dotted reference line at the `54`°F hinge threshold, format temperature ticks with `"°F"` (`scales::label_number(suffix = "°F")`), apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `54`°F–`57`°F hockey-stick threshold and `4.40` vs `5.04` ppm test RMSE, human-readable axis titles, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-11
+#| echo: false
+learnr2::question(
+  "Polish that two-panel figure into a publication-ready graphic. Give the three pressure-gradient regimes clear meteorological labels (\"Offshore / Stagnant (dpg = -25 mm Hg)\", \"Weak Gradient (dpg = 10 mm Hg)\", \"Strong Onshore Breeze (dpg = 45 mm Hg)\"), add a vertical dotted reference line at 54 degrees F, format temperature ticks with a degree-F suffix, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 54-57 degrees F threshold and 4.40 vs 5.04 ppm test RMSE, human-readable axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-11-answer
+#| echo: true
+#| fig-alt: "Two-panel scatterplot and piecewise-linear MARS prediction curves of Upland maximum hourly ozone (ppm) against Sandburg air temperature (30°F to 93°F) across 330 Los Angeles days in 1976. Additive MARS (degree = 1) draws parallel upward kinks between 57°F and 80°F, whereas Interactive MARS (degree = 2) stays flat near 11 ppm below 54°F and fans steeply upward above 54°F under Offshore / Stagnant pressure gradients (reaching above 35 ppm at 90°F) compared with Strong Onshore Breeze (~21 ppm)."
+ozone <- read_csv("data/laozone.csv", show_col_types = FALSE)
+set.seed(909)
+oz_tr <- ozone[sample(nrow(ozone), 230), ]
+
+mars1 <- earth(ozone ~ ., data = oz_tr, degree = 1)
+mars2 <- earth(ozone ~ ., data = oz_tr, degree = 2)
+med_oz <- summarize(oz_tr, across(everything(), median))
+
+expand_grid(temp = 30:93, dpg = c(-25, 10, 45)) |>
+  mutate(
+    regime = factor(
+      dpg,
+      levels = c(-25, 10, 45),
+      labels = c(
+        "Offshore / Stagnant (dpg = -25 mm Hg)",
+        "Weak Gradient (dpg = 10 mm Hg)",
+        "Strong Onshore Breeze (dpg = 45 mm Hg)"
+      )
+    ),
+    vh = med_oz$vh, wind = med_oz$wind, humidity = med_oz$humidity,
+    ibh = med_oz$ibh, ibt = med_oz$ibt, vis = med_oz$vis, doy = med_oz$doy,
+    `Additive MARS (degree = 1)` = as.numeric(predict(mars1, pick(everything()))),
+    `Interactive MARS (degree = 2)` = as.numeric(predict(mars2, pick(everything())))
+  ) |>
+  pivot_longer(
+    c(`Additive MARS (degree = 1)`, `Interactive MARS (degree = 2)`),
+    names_to = "model",
+    values_to = "pred_ozone"
+  ) |>
+  ggplot(aes(x = temp, y = pred_ozone, color = regime)) +
+  geom_point(
+    data = ozone,
+    aes(x = temp, y = ozone),
+    inherit.aes = FALSE,
+    color = "grey72",
+    alpha = 0.55,
+    size = 1.6
+  ) +
+  geom_vline(xintercept = 54, linetype = "dotted", color = "grey45") +
+  geom_line(linewidth = 1) +
+  facet_wrap(~ model) +
+  scale_x_continuous(labels = label_number(suffix = "°F")) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  guides(color = guide_legend(nrow = 2)) +
+  labs(
+    title = "MARS Piecewise-Linear Ozone Predictions Across Temperature and Pressure Regimes",
+    subtitle = "Reflected hinges stay flat below 54°F–57°F before climbing steeply, cutting test RMSE\nfrom 5.04 ppm (linear OLS) to 4.40 ppm (degree 1) and capturing offshore smog amplification (degree 2)",
+    x = "Sandburg Air Temperature",
+    y = "Maximum Hourly Ozone Concentration (ppm)",
+    color = NULL,
+    caption = "Source: Leo Breiman Los Angeles Basin Air Quality Study (330 daily records, 1976)"
+  )
+```
+
+###
+
+Physically, a negative Daggett pressure gradient (`dpg = -25` mm Hg) means stagnant or offshore Santa Ana flow fails to flush pollutants out to sea, so once temperature crosses `54`°F photochemical ozone accumulates nearly twice as fast per degree as on breezy onshore days (`dpg = 45` mm Hg).
+
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: adaptive-regression-splines-and-surrogate-splits-for-ozone-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The two-panel chart overlays predicted maximum hourly ozone curves from additive (`degree = 1`) and interactive (`degree = 2`) MARS models onto `330` observed Los Angeles daily records across Sandburg temperatures from `30`°F to `93`°F under three pressure-gradient regimes. Both MARS fits stay nearly flat near `10` to `12` ppm below the `54`°F–`57`°F threshold, cutting held-out test RMSE from `5.04` ppm under linear OLS down to `4.40` ppm (`degree = 1`), while the `degree = 2` tensor-product hinge fans sharply upward above `54`°F under stagnant offshore flow (`dpg = -25` mm Hg).
+
+###
+
+Combining trees' automatic interaction search and missing-value resilience with smooth variance reduction motivates *gradient-boosted trees* in Chapter 10, where hundreds of shallow trees are summed stagewise rather than pruned to stand alone.
+
+## Summary
+
+This tutorial covered Chapter 9: Additive Models, Trees, and Related Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how generalized additive logistic models, cost-complexity pruned classification trees, multivariate adaptive regression splines, and surrogate splits balance smoothness, local interactions, and missing-sensor resilience across `4,601` emails and `330` Los Angeles daily ozone records.
+
+For foundational primary treatments of the methods implemented here, read Jerome Friedman's `1991` *Annals of Statistics* paper [*Multivariate Adaptive Regression Splines*](https://doi.org/10.1214/aos/1176347963) and Simon Wood's reference documentation for [**mgcv**](https://cran.r-project.org/package=mgcv) and Stephen Milborrow's notes on [**earth**](http://www.milbo.users.sonic.net/earth/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/additive-models-trees/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs a `4,601`-email spam benchmark — showing smooth additive logistic regression (`6.6%` test error) outperforming cost-complexity pruned CART (`8.7%` at `15` leaves, `10.0%` at `9` leaves) — with a `330`-day Los Angeles ozone benchmark highlighting MARS hockey-stick hinges (`4.40` ppm test RMSE vs `5.04` ppm for OLS) and CART surrogate splits under missing sensor inputs (`5.94` vs `7.38` ppm).
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/additive-models-trees/`.
+
+###
+
+Every structured regression or classification method makes a deliberate bet on function geometry: smooth coordinate sums in GAMs, hierarchical rectangles with surrogate backups in CART, and local zero-truncated spline products in MARS.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "additive-models-trees")
+```

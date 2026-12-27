@@ -1,0 +1,2 @@
+countries.csv: Pairwise average political-science student dissimilarity ratings among 12 countries (Table 14.3) from https://hastie.su.domains/ElemStatLearn/datasets/countries.data.
+nci.rds: Full NCI60 human tumor cDNA microarray dataset (64 cancer cell lines across 6,830 genes, Ross et al., 2000) stored as list(x, label) from https://hastie.su.domains/ElemStatLearn/datasets/nci.data.csv and nci.label.txt.

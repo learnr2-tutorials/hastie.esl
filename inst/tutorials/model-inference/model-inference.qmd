@@ -1,0 +1,1423 @@
+---
+title: "Model Inference and Averaging"
+subtitle: "Expectation-maximization for Gaussian mixtures, bootstrap uncertainty, bagging unstable trees, and model stacking."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 8
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(splines)
+library(rpart)
+library(boot)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 8: Model Inference and Averaging from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how expectation-maximization estimates latent Gaussian mixtures, how bootstrap resampling quantifies parameter uncertainty, and how bagging and cross-validated stacking cut prediction error across `20` bimodal mixture observations and `330` Los Angeles basin ozone days. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `model-inference`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Model Inference and Averaging"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named model-inference. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Model Inference and Averaging\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Least-squares regression and cross-entropy classification are both instances of *maximum likelihood estimation*, which selects parameter values $\hat{\theta}$ maximizing the log-density $\ell(\theta) = \sum_{i=1}^N \log g_\theta(z_i)$ of the observed sample. When closed-form Fisher information standard errors are unavailable because knots, splits, or latent labels are estimated from data, bootstrap resampling supplies computational uncertainty bands directly.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[splines](https://stat.ethz.ch/R-manual/R-devel/library/splines/html/00Index.html)**, **[rpart](https://cran.r-project.org/package=rpart)**, **[boot](https://cran.r-project.org/package=boot)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, splines, rpart, boot, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(splines)
+library(rpart)
+library(boot)
+library(broom)
+library(scales)
+```
+
+###
+
+**boot** automates nonparametric and parametric resampling for custom R estimators, while **splines** and **rpart** contrast smooth basis expansions against high-variance recursive partitioning trees. Production R workflows also rely on **[mclust](https://mclust-org.github.io/mclust/)** for multivariate Gaussian mixtures and **[stacks](https://stacks.tidymodels.org/)** for cross-validated model ensembling.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `model-inference` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the model-inference repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+model-inference $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Under a flat noninformative Dirichlet prior on empirical observation weights, the nonparametric bootstrap distribution closely approximates a Bayesian posterior distribution without requiring explicit prior tuning or Markov chain simulation. Perturbing the training sample by multinomial resampling mimics perturbing the unknown parameters around their maximum likelihood fit.
+
+## Fitting Gaussian mixtures with expectation-maximization
+
+Direct numerical maximization struggles when observations come from two unlabeled Gaussian subpopulations because summing component densities inside $\log[(1 - \pi)\phi_{\theta_1}(y_i) + \pi\phi_{\theta_2}(y_i)]$ couples all five parameters together. This section implements the Expectation-Maximization (EM) algorithm on the `20` bimodal observations from Table 8.1, verifies strict log-likelihood ascent, and computes bootstrap standard errors.
+
+### Exercise 1
+
+Download `em_mixture.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/em_mixture.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-1
+#| echo: false
+learnr2::question(
+  "Download em_mixture.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/em_mixture.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+model-inference $ ls data
+em_mixture.csv
+```
+
+###
+
+`em_mixture.csv` contains the exact `20` univariate measurements from Table 8.1 of *The Elements of Statistical Learning*, spanning `-0.39` to `6.22`. Because no component indicator $\Delta_i \in \{0, 1\}$ was recorded, each point's subpopulation membership must be inferred as latent data.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/em_mixture.csv` without column-type messages, sorts `y` from smallest to largest, adds an integer `rank` column (`1` to `20`), and prints all `20` rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/em_mixture.csv without column-type messages, sorts y from smallest to largest, adds an integer rank column (1 to 20), and prints all 20 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-2-answer
+#| echo: true
+read_csv("data/em_mixture.csv", show_col_types = FALSE) |>
+  arrange(y) |>
+  mutate(rank = row_number(), .before = y) |>
+  print(n = 20)
+```
+
+###
+
+Eleven observations sit between `-0.39` and `2.44`, separated by an empty `0.81`-unit gap from nine upper observations running from `3.25` to `6.22`. That bimodal split around `y = 2.8` makes a single bell curve miss both clusters simultaneously.
+
+### Exercise 3
+
+Replace the code in that chunk to fit a single-Gaussian maximum likelihood baseline ($\hat{\mu}_0 = \bar{y}$ and $\hat{\sigma}_0^2 = \frac{1}{N}\sum_{i=1}^N (y_i - \bar{y})^2$ using denominator $N = 20$) and display `n`, `gap_low` (maximum `y` below `2.5`), `gap_high` (minimum `y` above `2.5`), `mu_single` and `var_single` rounded to `2` decimal places, and `loglik_single` rounded to `1` decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to fit a single-Gaussian maximum likelihood baseline (using denominator N = 20 for variance) and display n, gap_low (maximum y below 2.5), gap_high (minimum y above 2.5), mu_single and var_single rounded to 2 decimal places, and loglik_single rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-3-answer
+#| echo: true
+read_csv("data/em_mixture.csv", show_col_types = FALSE) |>
+  summarize(
+    n = n(),
+    gap_low = max(y[y < 2.5]),
+    gap_high = min(y[y > 2.5]),
+    mu_single = round(mean(y), 2),
+    var_single = round(mean((y - mean(y))^2), 2),
+    loglik_single = round(
+      sum(dnorm(y, mean = mean(y), sd = sqrt(mean((y - mean(y))^2)), log = TRUE)),
+      1
+    )
+  )
+```
+
+###
+
+The single normal fit places its peak at $\hat{\mu}_0 = 2.68$ right inside the empty valley between `2.44` and `3.25`, inflating the variance to $\hat{\sigma}_0^2 = 3.97$ and producing an observed-data log-likelihood of `-42.2`. Notice that maximum likelihood divides the sum of squared deviations by $N = 20$ rather than the unbiased denominator $N - 1 = 19$.
+
+### Exercise 4
+
+Implement Algorithm 8.1 (EM for a two-component Gaussian mixture $(1 - \pi)\phi_{\theta_1}(y) + \pi\phi_{\theta_2}(y)$) across `25` iterations. Initialize `mu1` and `mu2` at the `25th` and `75th` sample percentiles of `y`, both variances `s1_sq` and `s2_sq` at the overall MLE variance $\frac{1}{N}\sum (y_i - \bar{y})^2$, and `pi_hat = 0.5`. At each iteration, compute E-step responsibilities $\hat{\gamma}_i = \frac{\hat{\pi}\phi_{\hat{\theta}_2}(y_i)}{(1 - \hat{\pi})\phi_{\hat{\theta}_1}(y_i) + \hat{\pi}\phi_{\hat{\theta}_2}(y_i)}$, update M-step weighted means, variances, and mixing proportion $\hat{\pi} = \frac{1}{N}\sum \hat{\gamma}_i$, and record the observed-data log-likelihood. Display `iter`, `loglik` (rounded to `1` decimal place), and `pi_hat`, `mu1`, `s1_sq`, `mu2`, `s2_sq` (rounded to `2` decimal places) at iterations `1`, `2`, `5`, `10`, `15`, `20`, and `25`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-4
+#| echo: false
+learnr2::question(
+  "Implement Algorithm 8.1 (EM for a two-component Gaussian mixture) across 25 iterations initialized at the 25th and 75th sample percentiles for mu1 and mu2, overall MLE variance for s1_sq and s2_sq, and pi_hat = 0.5. Display iter, loglik (1 decimal place), and pi_hat, mu1, s1_sq, mu2, s2_sq (2 decimal places) at iterations 1, 2, 5, 10, 15, 20, and 25. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-4-answer
+#| echo: true
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+mu1 <- unname(quantile(y_obs, 0.25))
+mu2 <- unname(quantile(y_obs, 0.75))
+s1_sq <- mean((y_obs - mean(y_obs))^2)
+s2_sq <- s1_sq
+pi_hat <- 0.5
+
+em_steps <- vector("list", 25)
+for (step in 1:25) {
+  d1 <- (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq))
+  d2 <- pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  gamma <- d2 / (d1 + d2)
+  mu1 <- sum((1 - gamma) * y_obs) / sum(1 - gamma)
+  mu2 <- sum(gamma * y_obs) / sum(gamma)
+  s1_sq <- sum((1 - gamma) * (y_obs - mu1)^2) / sum(1 - gamma)
+  s2_sq <- sum(gamma * (y_obs - mu2)^2) / sum(gamma)
+  pi_hat <- mean(gamma)
+  ll <- sum(log(
+    (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq)) +
+      pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  ))
+  em_steps[[step]] <- tibble(
+    iter = step, loglik = ll, pi_hat = pi_hat,
+    mu1 = mu1, s1_sq = s1_sq, mu2 = mu2, s2_sq = s2_sq
+  )
+}
+
+bind_rows(em_steps) |>
+  filter(iter %in% c(1, 2, 5, 10, 15, 20, 25)) |>
+  mutate(
+    loglik = round(loglik, 1),
+    across(c(pi_hat, mu1, s1_sq, mu2, s2_sq), ~ round(.x, 2))
+  )
+```
+
+###
+
+Observed-data log-likelihood climbs rapidly from `-41.4` after iteration `1` to `-38.9` by iteration `10`, converging to lower mean $\hat{\mu}_1 = 1.08$ ($\hat{\sigma}_1^2 = 0.81$), upper mean $\hat{\mu}_2 = 4.66$ ($\hat{\sigma}_2^2 = 0.82$), and upper-component mixing proportion $\hat{\pi} = 0.45$. Chapter 8's Table 8.2 assigns component `2` to the lower cluster instead, so its complementary weight $1 - 0.45 = 0.55$ reflects the same two-regime split under reversed component labels.
+
+### Exercise 5
+
+Check strict monotonicity across all `25` EM iterations and quantify improvement over the single-Gaussian fit. Replace the code in that chunk to summarize `iter_1_loglik` and `iter_25_loglik` (rounded to `1` decimal place), `all_nondecreasing` (`all(diff(loglik) >= 0)`), `loglik_gain` ($\ell_{25} - \ell_{\text{single}}$ rounded to `2` decimal places), and `deviance_gain` ($2(\ell_{25} - \ell_{\text{single}})$ rounded to `2` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-5
+#| echo: false
+learnr2::question(
+  "Check strict monotonicity across all 25 EM iterations and quantify improvement over the single-Gaussian fit. Replace the code in that chunk to summarize iter_1_loglik and iter_25_loglik (1 decimal place), all_nondecreasing, loglik_gain (2 decimal places), and deviance_gain (2 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-5-answer
+#| echo: true
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+ll_one <- sum(
+  dnorm(y_obs, mean = mean(y_obs), sd = sqrt(mean((y_obs - mean(y_obs))^2)), log = TRUE)
+)
+mu1 <- unname(quantile(y_obs, 0.25))
+mu2 <- unname(quantile(y_obs, 0.75))
+s1_sq <- mean((y_obs - mean(y_obs))^2)
+s2_sq <- s1_sq
+pi_hat <- 0.5
+ll_vec <- numeric(25)
+
+for (step in 1:25) {
+  d1 <- (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq))
+  d2 <- pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  gamma <- d2 / (d1 + d2)
+  mu1 <- sum((1 - gamma) * y_obs) / sum(1 - gamma)
+  mu2 <- sum(gamma * y_obs) / sum(gamma)
+  s1_sq <- sum((1 - gamma) * (y_obs - mu1)^2) / sum(1 - gamma)
+  s2_sq <- sum(gamma * (y_obs - mu2)^2) / sum(gamma)
+  pi_hat <- mean(gamma)
+  ll_vec[step] <- sum(log(
+    (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq)) +
+      pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  ))
+}
+
+tibble(
+  iter_1_loglik = round(ll_vec[1], 1),
+  iter_25_loglik = round(ll_vec[25], 1),
+  all_nondecreasing = all(diff(ll_vec) >= 0),
+  loglik_gain = round(ll_vec[25] - ll_one, 2),
+  deviance_gain = round(2 * (ll_vec[25] - ll_one), 2)
+)
+```
+
+###
+
+Every EM step increases the observed-data log-likelihood (`all_nondecreasing = TRUE`), raising it by `3.25` log units (`6.50` on the $2\Delta\ell$ deviance scale) over the single Gaussian while cutting within-component variance nearly fivefold from `3.97` to `0.81` and `0.82`. By Jensen's inequality, maximizing expected complete-data log-likelihood $Q(\theta', \hat{\theta}^{(t)})$ minorizes $\ell(\theta')$ from below and guarantees monotonic ascent toward a local interior mode.
+
+### Exercise 6
+
+Inspect how the converged E-step assigns soft probabilities near the valley between clusters. Replace the code in that chunk to compute converged `resp_lower` ($1 - \hat{\gamma}_i$) and `resp_upper` ($\hat{\gamma}_i$) rounded to `3` decimal places, sorted by `y` and filtered to observations between `1.6` and `4.3`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-6
+#| echo: false
+learnr2::question(
+  "Inspect how the converged E-step assigns soft probabilities near the valley between clusters. Replace the code in that chunk to compute converged resp_lower (1 - gamma) and resp_upper (gamma) rounded to 3 decimal places, sorted by y and filtered to observations between 1.6 and 4.3. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-6-answer
+#| echo: true
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+mu1 <- unname(quantile(y_obs, 0.25))
+mu2 <- unname(quantile(y_obs, 0.75))
+s1_sq <- mean((y_obs - mean(y_obs))^2)
+s2_sq <- s1_sq
+pi_hat <- 0.5
+
+for (step in 1:25) {
+  d1 <- (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq))
+  d2 <- pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  gamma <- d2 / (d1 + d2)
+  mu1 <- sum((1 - gamma) * y_obs) / sum(1 - gamma)
+  mu2 <- sum(gamma * y_obs) / sum(gamma)
+  s1_sq <- sum((1 - gamma) * (y_obs - mu1)^2) / sum(1 - gamma)
+  s2_sq <- sum(gamma * (y_obs - mu2)^2) / sum(gamma)
+  pi_hat <- mean(gamma)
+}
+
+tibble(
+  y = y_obs,
+  resp_lower = round(1 - gamma, 3),
+  resp_upper = round(gamma, 3)
+) |>
+  arrange(y) |>
+  filter(between(y, 1.6, 4.3))
+```
+
+###
+
+Observations up to `y = 1.80` carry less than `1%` upper-component responsibility (`0.007`) and observations at `3.72` or higher exceed `97%` (`0.971`), whereas the two straddling boundary values `y = 2.44` (`0.110`) and `y = 3.25` (`0.812`) split their weight across both components. Soft responsibilities propagate boundary uncertainty into the M-step variance estimates instead of forcing hard cluster cutoffs.
+
+### Exercise 7
+
+Measure finite-sample uncertainty on the mixture parameters with the nonparametric bootstrap (`set.seed(808)`, `R = 200` resamples in **boot**). Inside the bootstrap statistic, run `25` EM iterations from the resampled quartiles, floor both variances at `0.05` so duplicate draws never collapse to a zero-variance spike, and order `mu1_hat <= mu2_hat` to prevent label switching. Display `parameter` (`pi_hat`, `mu1_hat`, `mu2_hat`, `mean_gap`), `estimate`, `boot_se`, `ci_2.5`, and `ci_97.5`, all rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-7
+#| echo: false
+learnr2::question(
+  "Measure finite-sample uncertainty on the mixture parameters with the nonparametric bootstrap (set.seed(808), R = 200 resamples in boot). Inside the bootstrap statistic, run 25 EM iterations from the resampled quartiles, floor both variances at 0.05 against zero-variance spikes, and order mu1_hat <= mu2_hat to prevent label switching. Display parameter (pi_hat, mu1_hat, mu2_hat, mean_gap), estimate, boot_se, ci_2.5, and ci_97.5 rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-7-answer
+#| echo: true
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+
+em_boot_fn <- function(data, idx) {
+  x <- sort(data[idx])
+  m1 <- unname(quantile(x, 0.25))
+  m2 <- unname(quantile(x, 0.75))
+  v1 <- mean((x - mean(x))^2)
+  v2 <- v1
+  p <- 0.5
+  for (step in 1:25) {
+    d1 <- (1 - p) * dnorm(x, mean = m1, sd = sqrt(v1))
+    d2 <- p * dnorm(x, mean = m2, sd = sqrt(v2))
+    g <- d2 / (d1 + d2)
+    m1 <- sum((1 - g) * x) / sum(1 - g)
+    m2 <- sum(g * x) / sum(g)
+    v1 <- max(sum((1 - g) * (x - m1)^2) / sum(1 - g), 0.05)
+    v2 <- max(sum(g * (x - m2)^2) / sum(g), 0.05)
+    p <- mean(g)
+  }
+  if (m1 > m2) {
+    c(pi_hat = 1 - p, mu1_hat = m2, mu2_hat = m1, mean_gap = m1 - m2)
+  } else {
+    c(pi_hat = p, mu1_hat = m1, mu2_hat = m2, mean_gap = m2 - m1)
+  }
+}
+
+set.seed(808)
+boot_res <- boot(y_obs, statistic = em_boot_fn, R = 200)
+
+tibble(
+  parameter = names(boot_res$t0),
+  estimate = boot_res$t0,
+  boot_se = apply(boot_res$t, 2, sd),
+  ci_2.5 = apply(boot_res$t, 2, quantile, 0.025),
+  ci_97.5 = apply(boot_res$t, 2, quantile, 0.975)
+) |>
+  mutate(across(-parameter, ~ round(.x, 2)))
+```
+
+###
+
+Across `200` bootstrap resamples of the `20` observations, $\hat{\pi} = 0.45$ has a standard error of `0.11` (`95%` percentile interval `0.25` to `0.70`), whereas the separation between means $\hat{\mu}_2 - \hat{\mu}_1 = 3.57$ (`boot_se = 0.45`, interval `2.59` to `4.34`) stays decisively positive. Enforcing $\hat{\mu}_1 \le \hat{\mu}_2$ eliminates *label switching* across resamples, and variance flooring blocks degenerate infinite-likelihood spikes at repeated data points.
+
+### Exercise 8
+
+Describe what this bootstrap summary table shows.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-8
+#| echo: false
+learnr2::question(
+  "Describe what this bootstrap summary table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The four-row table reports maximum likelihood point estimates, nonparametric bootstrap standard errors, and `95%` percentile intervals across `200` resamples for the two-component normal mixture. The upper mixing share is `0.45` (`SE = 0.11`, interval `0.25` to `0.70`), the component means sit at `1.08` and `4.66`, and their `3.57`-unit gap (`SE = 0.45`, interval `2.59` to `4.34`) stays far above zero.
+
+###
+
+Bayesian Gibbs sampling for mixtures mirrors EM step for step: instead of plugging in deterministic responsibilities $\hat{\gamma}_i$ and weighted averages, Gibbs sampling draws latent indicators $\Delta_i^{(t)} \sim \text{Bernoulli}(\hat{\gamma}_i)$ and samples component parameters from their conditional posteriors.
+
+### Exercise 9
+
+Make a rough plot over a grid from `-1.5` to `7.5` overlaying a density-scaled histogram of the `20` observations (`bins = 10`), the fitted two-component mixture density curve, the upper-component responsibility curve $\hat{\gamma}(y)$, and the `20` data points plotted at $(y_i, \hat{\gamma}_i)$. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-9
+#| echo: false
+learnr2::question(
+  "Make a rough plot over a grid from -1.5 to 7.5 overlaying a density-scaled histogram of the 20 observations (bins = 10), the fitted two-component mixture density curve, the upper-component responsibility curve gamma(y), and the 20 data points plotted at (y_i, gamma_i). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-9-answer
+#| echo: true
+#| fig-alt: "Histogram of 20 bimodal observations on a density scale from -1.5 to 7.5 overlaid with the bimodal Gaussian mixture density curve, a sigmoidal upper-component responsibility curve rising from 0 to 1 near y = 2.9, and 20 points along the responsibility curve."
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+mu1 <- unname(quantile(y_obs, 0.25))
+mu2 <- unname(quantile(y_obs, 0.75))
+s1_sq <- mean((y_obs - mean(y_obs))^2)
+s2_sq <- s1_sq
+pi_hat <- 0.5
+
+for (step in 1:25) {
+  d1 <- (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq))
+  d2 <- pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  gamma <- d2 / (d1 + d2)
+  mu1 <- sum((1 - gamma) * y_obs) / sum(1 - gamma)
+  mu2 <- sum(gamma * y_obs) / sum(gamma)
+  s1_sq <- sum((1 - gamma) * (y_obs - mu1)^2) / sum(1 - gamma)
+  s2_sq <- sum(gamma * (y_obs - mu2)^2) / sum(gamma)
+  pi_hat <- mean(gamma)
+}
+
+grid_df <- tibble(y = seq(-1.5, 7.5, length.out = 300)) |>
+  mutate(
+    comp1 = (1 - pi_hat) * dnorm(y, mean = mu1, sd = sqrt(s1_sq)),
+    comp2 = pi_hat * dnorm(y, mean = mu2, sd = sqrt(s2_sq)),
+    mix_density = comp1 + comp2,
+    responsibility = comp2 / mix_density
+  )
+
+pts_df <- tibble(y = y_obs, responsibility = gamma)
+
+ggplot() +
+  geom_histogram(
+    data = tibble(y = y_obs),
+    aes(x = y, y = after_stat(density)),
+    bins = 10, fill = "grey85", color = "white"
+  ) +
+  geom_line(data = grid_df, aes(x = y, y = mix_density, color = "Mixture Density")) +
+  geom_line(data = grid_df, aes(x = y, y = responsibility, color = "Upper Responsibility")) +
+  geom_point(data = pts_df, aes(x = y, y = responsibility))
+```
+
+###
+
+Placing mixture density (`0` to `0.25`) and upper-component responsibility (`0` to `1.00`) on one vertical scale shows both parts of Algorithm 8.1 at once: bimodal density peaks at `1.08` and `4.66` straddle a smooth S-shaped responsibility curve crossing `0.50` at `y = 2.92`.
+
+### Exercise 10
+
+Polish that plot into a publication-ready two-layer mixture and responsibility figure. Show the overall `"Mixture Density"` curve, dashed weighted component curves (`"(1 - pi) * Lower Component"` and `"pi * Upper Component"`), and the `"Upper-Component Responsibility"` curve alongside the `20` observed points at $(y_i, \hat{\gamma}_i)$, mark the `50%` equal-responsibility threshold with a subtle dotted line, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing $\hat{\mu}_1 = 1.08$, $\hat{\mu}_2 = 4.66$, and $\hat{\pi} = 0.45$, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-10
+#| echo: false
+learnr2::question(
+  "Polish that plot into a publication-ready two-layer mixture and responsibility figure. Show the overall Mixture Density curve, dashed weighted component curves, and the Upper-Component Responsibility curve alongside the 20 observed points at (y_i, gamma_i), mark the 50% equal-responsibility threshold with a subtle dotted line, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing mu1 = 1.08, mu2 = 4.66, and pi = 0.45, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-10-answer
+#| echo: true
+#| fig-alt: "Two-layer curve plot over y from -1.5 to 7.5 showing the bimodal EM Gaussian mixture density peaking at y = 1.08 and y = 4.66, dashed weighted lower and upper normal components, and the sigmoidal upper-component responsibility curve from 0 to 1 with 20 observed data points plotted at their fitted responsibilities."
+y_obs <- read_csv("data/em_mixture.csv", show_col_types = FALSE)$y
+mu1 <- unname(quantile(y_obs, 0.25))
+mu2 <- unname(quantile(y_obs, 0.75))
+s1_sq <- mean((y_obs - mean(y_obs))^2)
+s2_sq <- s1_sq
+pi_hat <- 0.5
+
+for (step in 1:25) {
+  d1 <- (1 - pi_hat) * dnorm(y_obs, mean = mu1, sd = sqrt(s1_sq))
+  d2 <- pi_hat * dnorm(y_obs, mean = mu2, sd = sqrt(s2_sq))
+  gamma <- d2 / (d1 + d2)
+  mu1 <- sum((1 - gamma) * y_obs) / sum(1 - gamma)
+  mu2 <- sum(gamma * y_obs) / sum(gamma)
+  s1_sq <- sum((1 - gamma) * (y_obs - mu1)^2) / sum(1 - gamma)
+  s2_sq <- sum(gamma * (y_obs - mu2)^2) / sum(gamma)
+  pi_hat <- mean(gamma)
+}
+
+curve_df <- tibble(y = seq(-1.5, 7.5, length.out = 400)) |>
+  mutate(
+    comp_low = (1 - pi_hat) * dnorm(y, mean = mu1, sd = sqrt(s1_sq)),
+    comp_high = pi_hat * dnorm(y, mean = mu2, sd = sqrt(s2_sq)),
+    `Mixture Density` = comp_low + comp_high,
+    `Upper-Component Responsibility` = comp_high / `Mixture Density`
+  )
+
+pts_df <- tibble(y = y_obs, resp = gamma)
+
+ggplot() +
+  geom_hline(yintercept = 0.5, linetype = "dotted", color = "grey65") +
+  geom_line(
+    data = curve_df,
+    aes(x = y, y = comp_low),
+    linetype = "dashed", color = "grey50", linewidth = 0.6
+  ) +
+  geom_line(
+    data = curve_df,
+    aes(x = y, y = comp_high),
+    linetype = "dashed", color = "grey50", linewidth = 0.6
+  ) +
+  geom_line(
+    data = pivot_longer(
+      curve_df,
+      c(`Mixture Density`, `Upper-Component Responsibility`),
+      names_to = "curve", values_to = "value"
+    ),
+    aes(x = y, y = value, color = curve),
+    linewidth = 1
+  ) +
+  geom_point(
+    data = pts_df,
+    aes(x = y, y = resp),
+    size = 2.3, alpha = 0.85, color = "#00BFC4"
+  ) +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "EM Two-Component Normal Mixture and Posterior Responsibilities",
+    subtitle = "EM separates modes at 1.08 and 4.66 (mixing share 0.45), assigning\nsoft transition responsibilities across the gap between y = 2.44 and 3.25",
+    x = "Observed Value (y)",
+    y = "Mixture Density / Responsibility Probability",
+    color = NULL,
+    caption = "Source: Hastie, Tibshirani, and Friedman (2009), Table 8.1 mixture benchmark (n = 20)"
+  )
+```
+
+###
+
+Gaussian mixture densities also bridge unsupervised and supervised learning: treating each class density as a mixture of spherical normals yields radial basis function expansions and mixture discriminant classifiers in Chapters 6 and 12.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot displays the Expectation-Maximization fit to the `20` bimodal mixture observations across `y` from `-1.5` to `7.5`. A bimodal mixture density curve built from two dashed normal components peaks at `1.08` and `4.66` with upper mixing share `0.45`, while the S-shaped responsibility curve rises from `0` to `1` across the central gap, giving fractional probabilities of `0.11` at `y = 2.44` and `0.81` at `y = 3.25`.
+
+###
+
+When an objective has multiple local maxima, Chapter 8's *bumping* algorithm draws bootstrap samples to jump across poor basins and retains the single fitted model achieving lowest error on the original training sample.
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add Gaussian mixture EM and bootstrap analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: fitting-gaussian-mixtures-with-expectation-maximization-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add Gaussian mixture EM and bootstrap analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+model-inference $ git log --oneline -3
+b4e81c2 Add Gaussian mixture EM and bootstrap analysis
+71a09d4 Initial setup
+```
+
+###
+
+Bootstrap resampling does more than measure standard errors: averaging predictions across bootstrap-perturbed models directly shrinks the variance of unstable nonlinear learners.
+
+## Bagging and stacking Los Angeles ozone models
+
+Leo Breiman assembled `330` complete daily air-quality and meteorological records from the Los Angeles basin in `1976` to predict Upland maximum hourly ozone concentration. This section tests why bootstrap aggregation (*bagging*) barely alters smooth cubic splines yet sharply improves unstable regression trees, then combines diverse model families via cross-validated *stacking*.
+
+### Exercise 1
+
+Download `laozone.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/laozone.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-1
+#| echo: false
+learnr2::question(
+  "Download laozone.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/model-inference/data/laozone.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+model-inference $ ls data
+em_mixture.csv  laozone.csv
+```
+
+###
+
+`laozone.csv` records `330` days from `1976` with complete readings across `10` variables: Upland `ozone` (parts per hundred million, often abbreviated ppm in meteorological tables), Vandenberg `500`-millibar height (`vh`), LAX `wind` speed, `humidity`, Sandburg `temp`, inversion base height (`ibh`), Daggett pressure gradient (`dpg`), inversion base temperature (`ibt`), visibility (`vis`), and day of year (`doy`).
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/laozone.csv` without column-type messages and inspects its `10` columns with `glimpse()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/laozone.csv without column-type messages and inspects its 10 columns with glimpse(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-2-answer
+#| echo: true
+read_csv("data/laozone.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Look closely at the repeated `5000` entries in `ibh` (inversion base height in feet): whenever atmospheric soundings detected no thermal inversion layer below `5,000` feet, meteorologists recorded a ceiling value of `5000`.
+
+### Exercise 3
+
+Verify that `ibh` ceiling and check marginal associations with `ozone`. Replace the code in that chunk to summarize `n_days`, `mean_ozone` (rounded to `1` decimal place), `max_ozone`, Pearson correlations `cor_temp`, `cor_ibt`, and `cor_ibh` (rounded to `3` decimal places), `n_ibh_5000`, and `share_ibh_5000` (rounded to `3` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-3
+#| echo: false
+learnr2::question(
+  "Verify that ibh ceiling and check marginal associations with ozone. Replace the code in that chunk to summarize n_days, mean_ozone (1 decimal place), max_ozone, Pearson correlations cor_temp, cor_ibt, and cor_ibh (3 decimal places), n_ibh_5000, and share_ibh_5000 (3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-3-answer
+#| echo: true
+read_csv("data/laozone.csv", show_col_types = FALSE) |>
+  summarize(
+    n_days = n(),
+    mean_ozone = round(mean(ozone), 1),
+    max_ozone = max(ozone),
+    cor_temp = round(cor(ozone, temp), 3),
+    cor_ibt = round(cor(ozone, ibt), 3),
+    cor_ibh = round(cor(ozone, ibh), 3),
+    n_ibh_5000 = sum(ibh == 5000),
+    share_ibh_5000 = round(mean(ibh == 5000), 3)
+  )
+```
+
+###
+
+Upland `ozone` averages `11.8` (peaking at `38`), rising strongly with Sandburg temperature ($r = 0.781$) and inversion base temperature ($r = 0.746$) while falling with inversion height ($r = -0.590$) because shallow lids trap photochemical smog near the valley floor. Fully `95` of `330` days (`28.8%`) sit piled at `ibh = 5000`, which would force quantile spline knots onto the upper boundary if `ns()` were applied blindly to `ibh`.
+
+### Exercise 4
+
+Test Section 8.7's theoretical claim that bagging a linear smoother leaves predictions nearly unchanged. Convert `laozone.csv` to a data frame, split reproducibly with `set.seed(808)` into `230` training days (`sample(nrow(oz), 230)`) and `100` held-out test days, and compare a single `5`-df natural cubic spline `lm(ozone ~ ns(temp, df = 5))` (reporting its training $R^2$ via `glance()`) against the average of `B = 100` nonparametric bootstrap spline fits (`set.seed(808)`). Display `model`, `train_r2` (`3` decimal places), `test_mse` (`1` decimal place), `test_rmse` (`2` decimal places), and `pred_cor` (correlation with single-spline test predictions, `3` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-4
+#| echo: false
+learnr2::question(
+  "Test Section 8.7's claim that bagging a linear smoother leaves predictions nearly unchanged. Split laozone.csv reproducibly with set.seed(808) into 230 training days and 100 test days, and compare a single 5-df natural cubic spline lm(ozone ~ ns(temp, df = 5)) (reporting training R^2 via glance()) against the average of B = 100 bootstrap spline fits (set.seed(808)). Display model, train_r2 (3 decimal places), test_mse (1 decimal place), test_rmse (2 decimal places), and pred_cor (3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-4-answer
+#| echo: true
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+
+sp_fit <- lm(ozone ~ ns(temp, df = 5), data = oz_tr)
+sp_one <- predict(sp_fit, newdata = oz_te)
+
+set.seed(808)
+sp_bag <- rowMeans(replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(lm(ozone ~ ns(temp, df = 5), data = oz_tr[b_id, ]), newdata = oz_te)
+}))
+
+tibble(
+  model = c("Single B-Spline (df = 5)", "Bagged B-Spline (B = 100)"),
+  train_r2 = round(c(glance(sp_fit)$r.squared, NA_real_), 3),
+  test_mse = round(c(mean((oz_te$ozone - sp_one)^2), mean((oz_te$ozone - sp_bag)^2)), 1),
+  test_rmse = round(sqrt(c(mean((oz_te$ozone - sp_one)^2), mean((oz_te$ozone - sp_bag)^2))), 2),
+  pred_cor = round(c(1, cor(sp_one, sp_bag)), 3)
+)
+```
+
+###
+
+Averaging `100` bootstrap cubic splines gives test predictions correlated at `1.000` with the single spline (`test_mse = 20.2` vs `20.0`, `test_rmse = 4.50` vs `4.47`). Because a fixed-basis projection $\hat{\mu}(x) = h(x)^T (H^T H)^{-1} H^T y$ is linear in $y$, its expectation over bootstrap noise equals $\hat{\mu}(x)$ itself, so bagging only helps *nonlinear* or *adaptive* procedures.
+
+### Exercise 5
+
+Inspect why unpruned regression trees are unstable across resamples. On the same `230`/`100` split (`set.seed(808)`), fit `rpart(ozone ~ ., control = rpart.control(cp = 0.005, minsplit = 5, xval = 0))` to the original training set and to `5` nonparametric bootstrap resamples (`set.seed(808)`), displaying `sample`, `root_split` (top splitting predictor), `cutpoint` (`1` decimal place), `leaves` (terminal node count), and `test_mse` (`1` decimal place). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-5
+#| echo: false
+learnr2::question(
+  "Inspect why unpruned regression trees are unstable across resamples. On the same 230/100 split (set.seed(808)), fit rpart(ozone ~ ., control = rpart.control(cp = 0.005, minsplit = 5, xval = 0)) to the original training set and to 5 bootstrap resamples (set.seed(808)), displaying sample, root_split, cutpoint (1 decimal place), leaves, and test_mse (1 decimal place). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-5-answer
+#| echo: true
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+
+set.seed(808)
+map_dfr(0:5, \(b) {
+  dat_b <- if (b == 0) oz_tr else oz_tr[sample(nrow(oz_tr), replace = TRUE), ]
+  fit_b <- rpart(ozone ~ ., data = dat_b, control = ctrl)
+  pred_b <- predict(fit_b, newdata = oz_te)
+  tibble(
+    sample = if_else(b == 0, "Original Train", paste0("Bootstrap ", b)),
+    root_split = as.character(fit_b$frame$var[1]),
+    cutpoint = round(fit_b$splits[1, "index"], 1),
+    leaves = sum(fit_b$frame$var == "<leaf>"),
+    test_mse = round(mean((oz_te$ozone - pred_b)^2), 1)
+  )
+})
+```
+
+###
+
+Because `temp` and `ibt` are strongly correlated ($r = 0.781$ and $0.746$ with `ozone`), tiny bootstrap perturbations flip the root split between `temp` (`64.5` to `71.5` degrees) and `ibt` (`159.0` to `176.5` degrees), swinging leaf counts between `18` and `23` and individual test `MSE` between `22.5` and `38.9`! Greedy top-down partitioning amplifies small changes at the root across every descendant split.
+
+### Exercise 6
+
+Bag `B = 100` of those regression trees (`set.seed(808)`) on the `230` training days and track cumulative bagged predictions $\hat{f}_{\text{bag}}^{(B)}(x) = \frac{1}{B}\sum_{b=1}^B \hat{f}^{*b}(x)$ on the `100` test days. Display `B` at `1`, `2`, `5`, `10`, `25`, `50`, and `100`, alongside `bagged_mse` (`1` decimal place), `bagged_rmse` (`2` decimal places), and `single_tree_mse` (`1` decimal place). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-6
+#| echo: false
+learnr2::question(
+  "Bag B = 100 regression trees (set.seed(808)) on the 230 training days and track cumulative bagged predictions on the 100 test days. Display B at 1, 2, 5, 10, 25, 50, and 100, alongside bagged_mse (1 decimal place), bagged_rmse (2 decimal places), and single_tree_mse (1 decimal place). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-6-answer
+#| echo: true
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+
+tree_one <- rpart(ozone ~ ., data = oz_tr, control = ctrl)
+mse_one <- mean((oz_te$ozone - predict(tree_one, newdata = oz_te))^2)
+
+set.seed(808)
+bag_mat <- replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(rpart(ozone ~ ., data = oz_tr[b_id, ], control = ctrl), newdata = oz_te)
+})
+
+cum_preds <- t(apply(bag_mat, 1, cumsum)) /
+  matrix(1:100, nrow = nrow(oz_te), ncol = 100, byrow = TRUE)
+cum_mse <- colMeans((cum_preds - oz_te$ozone)^2)
+
+tibble(
+  B = c(1, 2, 5, 10, 25, 50, 100),
+  bagged_mse = round(cum_mse[c(1, 2, 5, 10, 25, 50, 100)], 1),
+  bagged_rmse = round(sqrt(cum_mse[c(1, 2, 5, 10, 25, 50, 100)]), 2),
+  single_tree_mse = round(mse_one, 1)
+)
+```
+
+###
+
+Held-out `bagged_mse` plunges from `38.9` for one bootstrap tree and `22.5` for the original `23`-leaf tree down to `17.2` at `B = 5`, `14.6` at `B = 10`, and `12.2` (`bagged_rmse = 3.49`) at `B = 100` — a `45.8%` reduction in squared error! Under squared-error loss, $\text{E}[Y - \hat{f}^*(x)]^2 = \text{E}[Y - f_{\text{ag}}(x)]^2 + \text{E}[\hat{f}^*(x) - f_{\text{ag}}(x)]^2$, so averaging cancels tree-to-tree variance while leaving bias intact, at the price of sacrificing a single interpretable tree diagram.
+
+### Exercise 7
+
+In your own words, restate what the recent outputs and knowledge drops showed about why bagging cuts prediction error for regression trees on `laozone.csv` while leaving the cubic spline smoother essentially unchanged.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-7
+#| echo: false
+learnr2::question(
+  "In your own words, restate what the recent outputs and knowledge drops showed about why bagging cuts prediction error for regression trees on laozone.csv while leaving the cubic spline smoother essentially unchanged.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A fixed-knot cubic spline smoother is a linear function of the response values, so averaging `100` bootstrap spline fits reproduces almost the exact same curve (`pred_cor = 1.000`, `test_mse = 20.2` vs `20.0`). By contrast, unpruned regression trees are nonlinear high-variance learners whose root splits jump between `temp` and `ibt` across bootstrap samples, so averaging `100` bagged trees cancels out split variance and cuts held-out test MSE nearly in half from `22.5` to `12.2`.
+
+###
+
+Notice the remaining ceiling on bagging: all `100` bootstrap trees still share positively correlated splits from the same `9` predictors, motivating Chapter 15's *random forests* to decorrelate trees further by subsampling candidate predictors at each split.
+
+### Exercise 8
+
+Implement *stacked generalization* (Section 8.8, Equation 8.59) across four diverse learners on `oz_tr` using `10`-fold cross-validation (`set.seed(808)`):
+
+- `"Linear OLS"`: `lm(ozone ~ .)`
+- `"Additive Splines"`: `lm(ozone ~ ns(temp, 3) + ns(ibt, 3) + ns(doy, 3) + vh + wind + humidity + ibh + dpg + vis)`
+- `"Single Tree"`: `rpart()` with `cp = 0.005, minsplit = 5, xval = 0`
+- `"Bagged Trees"`: average of `25` bootstrap **rpart** trees per fold
+
+Compute in-sample `train_mse` and out-of-fold `cv_mse` (`1` decimal place) alongside optimal non-negative simplex weights `stack_weight` ($\hat{w}_m \ge 0$, $\sum_{m=1}^4 \hat{w}_m = 1$, rounded to `3` decimal places) minimizing out-of-fold squared error. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-8
+#| echo: false
+learnr2::question(
+  "Implement stacked generalization across four learners (Linear OLS, Additive Splines, Single Tree, and Bagged Trees with 25 bootstrap trees per fold) on the 230 training days using 10-fold cross-validation (set.seed(808)). Display learner, in-sample train_mse and out-of-fold cv_mse (1 decimal place), and non-negative simplex weights stack_weight summing to 1 (3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-8-answer
+#| echo: true
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+spl_form <- ozone ~ ns(temp, 3) + ns(ibt, 3) + ns(doy, 3) +
+  vh + wind + humidity + ibh + dpg + vis
+
+set.seed(808)
+folds <- sample(rep(1:10, length.out = nrow(oz_tr)))
+oof <- matrix(
+  NA_real_, nrow(oz_tr), 4,
+  dimnames = list(NULL, c("Linear OLS", "Additive Splines", "Single Tree", "Bagged Trees"))
+)
+
+for (k in 1:10) {
+  tr_k <- oz_tr[folds != k, ]
+  va_k <- oz_tr[folds == k, ]
+  oof[folds == k, 1] <- predict(lm(ozone ~ ., data = tr_k), va_k)
+  oof[folds == k, 2] <- predict(lm(spl_form, data = tr_k), va_k)
+  oof[folds == k, 3] <- predict(rpart(ozone ~ ., data = tr_k, control = ctrl), va_k)
+  oof[folds == k, 4] <- rowMeans(replicate(25, {
+    b_k <- sample(nrow(tr_k), replace = TRUE)
+    predict(rpart(ozone ~ ., data = tr_k[b_k, ], control = ctrl), va_k)
+  }))
+}
+
+w <- rep(0.25, 4)
+for (it in 1:500) {
+  grad <- -2 * crossprod(oof, oz_tr$ozone - drop(oof %*% w)) / nrow(oz_tr)
+  u <- w - 0.005 * drop(grad)
+  s <- sort(u, decreasing = TRUE)
+  rho <- max(which(s - (cumsum(s) - 1) / (1:4) > 0))
+  w <- pmax(u - (sum(s[1:rho]) - 1) / rho, 0)
+}
+
+set.seed(808)
+bag_in <- rowMeans(replicate(25, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(rpart(ozone ~ ., data = oz_tr[b_id, ], control = ctrl), oz_tr)
+}))
+in_mat <- cbind(
+  fitted(lm(ozone ~ ., data = oz_tr)),
+  fitted(lm(spl_form, data = oz_tr)),
+  predict(rpart(ozone ~ ., data = oz_tr, control = ctrl), oz_tr),
+  bag_in
+)
+
+tibble(
+  learner = colnames(oof),
+  train_mse = round(colMeans((oz_tr$ozone - in_mat)^2), 1),
+  cv_mse = round(colMeans((oz_tr$ozone - oof)^2), 1),
+  stack_weight = round(w, 3)
+)
+```
+
+###
+
+Look at why stacking *must* fit weights on cross-validated predictions $\hat{f}_m^{-i}(x_i)$ rather than training fits: `"Single Tree"` has the lowest `train_mse` (`6.7`) yet the worst out-of-fold `cv_mse` (`28.7`)! Out-of-fold simplex regression gives `0.575` weight to `"Additive Splines"`, `0.395` to `"Bagged Trees"`, `0.030` to `"Single Tree"`, and `0.000` to `"Linear OLS"`.
+
+### Exercise 9
+
+Evaluate all four refitted full-training learners (`B = 100` trees for `"Bagged Trees"`), an unweighted `"Equal-Weight Committee"` ($w_m = 0.25$), and the `"CV-Stacked Ensemble"` on the `100` held-out test days. Display `model`, `cv_mse` (`1` decimal place), `test_mse` (`1` decimal place), and `test_rmse` (`2` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-9
+#| echo: false
+learnr2::question(
+  "Evaluate all four refitted full-training learners (B = 100 trees for Bagged Trees), an unweighted Equal-Weight Committee (w_m = 0.25), and the CV-Stacked Ensemble on the 100 held-out test days. Display model, cv_mse (1 decimal place), test_mse (1 decimal place), and test_rmse (2 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-9-answer
+#| echo: true
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+spl_form <- ozone ~ ns(temp, 3) + ns(ibt, 3) + ns(doy, 3) +
+  vh + wind + humidity + ibh + dpg + vis
+
+set.seed(808)
+folds <- sample(rep(1:10, length.out = nrow(oz_tr)))
+oof <- matrix(
+  NA_real_, nrow(oz_tr), 4,
+  dimnames = list(NULL, c("Linear OLS", "Additive Splines", "Single Tree", "Bagged Trees"))
+)
+for (k in 1:10) {
+  tr_k <- oz_tr[folds != k, ]
+  va_k <- oz_tr[folds == k, ]
+  oof[folds == k, 1] <- predict(lm(ozone ~ ., data = tr_k), va_k)
+  oof[folds == k, 2] <- predict(lm(spl_form, data = tr_k), va_k)
+  oof[folds == k, 3] <- predict(rpart(ozone ~ ., data = tr_k, control = ctrl), va_k)
+  oof[folds == k, 4] <- rowMeans(replicate(25, {
+    b_k <- sample(nrow(tr_k), replace = TRUE)
+    predict(rpart(ozone ~ ., data = tr_k[b_k, ], control = ctrl), va_k)
+  }))
+}
+
+w <- rep(0.25, 4)
+for (it in 1:500) {
+  grad <- -2 * crossprod(oof, oz_tr$ozone - drop(oof %*% w)) / nrow(oz_tr)
+  u <- w - 0.005 * drop(grad)
+  s <- sort(u, decreasing = TRUE)
+  rho <- max(which(s - (cumsum(s) - 1) / (1:4) > 0))
+  w <- pmax(u - (sum(s[1:rho]) - 1) / rho, 0)
+}
+
+set.seed(808)
+bag100_te <- rowMeans(replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(rpart(ozone ~ ., data = oz_tr[b_id, ], control = ctrl), oz_te)
+}))
+
+te_mat <- cbind(
+  `Linear OLS` = predict(lm(ozone ~ ., data = oz_tr), oz_te),
+  `Additive Splines` = predict(lm(spl_form, data = oz_tr), oz_te),
+  `Single Tree` = predict(rpart(ozone ~ ., data = oz_tr, control = ctrl), oz_te),
+  `Bagged Trees` = bag100_te
+)
+
+tibble(
+  model = c(colnames(oof), "Equal-Weight Committee", "CV-Stacked Ensemble"),
+  cv_mse = round(c(
+    colMeans((oz_tr$ozone - oof)^2),
+    mean((oz_tr$ozone - rowMeans(oof))^2),
+    mean((oz_tr$ozone - drop(oof %*% w))^2)
+  ), 1),
+  test_mse = round(c(
+    colMeans((oz_te$ozone - te_mat)^2),
+    mean((oz_te$ozone - rowMeans(te_mat))^2),
+    mean((oz_te$ozone - drop(te_mat %*% w))^2)
+  ), 1),
+  test_rmse = round(sqrt(c(
+    colMeans((oz_te$ozone - te_mat)^2),
+    mean((oz_te$ozone - rowMeans(te_mat))^2),
+    mean((oz_te$ozone - drop(te_mat %*% w))^2)
+  )), 2)
+)
+```
+
+###
+
+The `"CV-Stacked Ensemble"` achieves the lowest cross-validation error (`16.8`) *and* the lowest held-out test error (`test_mse = 11.8`, `test_rmse = 3.43`), beating `"Bagged Trees"` (`12.2`), `"Equal-Weight Committee"` (`13.2`), `"Additive Splines"` (`13.5`), `"Linear OLS"` (`17.3`), and `"Single Tree"` (`22.5`). Blending smooth additive splines with interaction-capturing bagged trees outperforms picking either model class alone.
+
+### Exercise 10
+
+Make a rough line plot of held-out test `MSE` across `B = 1..100` bagged regression trees (`set.seed(808)`), adding horizontal reference lines for `"Single CART Tree"` (`22.5`), `"Single B-Spline (temp)"` (`20.0`), and `"CV-Stacked Ensemble"` (`11.8`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-10
+#| echo: false
+learnr2::question(
+  "Make a rough line plot of held-out test MSE across B = 1..100 bagged regression trees (set.seed(808)), adding horizontal reference lines for Single CART Tree (22.5), Single B-Spline (temp) (20.0), and CV-Stacked Ensemble (11.8). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-10-answer
+#| echo: true
+#| fig-alt: "Line chart of held-out test MSE across 1 to 100 bagged regression trees dropping sharply from 38.9 at B = 1 below horizontal reference lines for Single CART Tree (22.5) and Single B-Spline on temperature (20.0) before leveling off at 12.2 just above CV-Stacked Ensemble (11.8)."
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+
+mse_tree <- mean((oz_te$ozone - predict(rpart(ozone ~ ., data = oz_tr, control = ctrl), oz_te))^2)
+mse_sp <- mean((oz_te$ozone - predict(lm(ozone ~ ns(temp, df = 5), data = oz_tr), oz_te))^2)
+
+set.seed(808)
+bag_mat <- replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(rpart(ozone ~ ., data = oz_tr[b_id, ], control = ctrl), oz_te)
+})
+cum_mse <- colMeans(
+  (t(apply(bag_mat, 1, cumsum)) / matrix(1:100, nrow(oz_te), 100, byrow = TRUE) - oz_te$ozone)^2
+)
+
+ref_df <- tibble(
+  benchmark = c("Single CART Tree", "Single B-Spline (temp)", "CV-Stacked Ensemble"),
+  mse = c(mse_tree, mse_sp, 11.8)
+)
+
+tibble(B = 1:100, mse = cum_mse) |>
+  ggplot(aes(x = B, y = mse)) +
+  geom_line() +
+  geom_hline(data = ref_df, aes(yintercept = mse, color = benchmark), linetype = "dashed")
+```
+
+###
+
+Nearly all of bagging's variance reduction arrives within the first `25` bootstrap trees (`MSE = 13.0`), after which adding `75` more trees trims `MSE` only slightly from `13.0` to `12.2`.
+
+### Exercise 11
+
+Polish that figure into a publication-ready graphic comparing both bagged trajectories (`"Bagged Regression Trees"` vs `"Bagged Cubic B-Spline (temp)"` across `B = 1..100`) alongside horizontal dashed baselines for `"Single CART Tree (22.5)"`, `"Single Cubic B-Spline (20.0)"`, and `"CV-Stacked Ensemble (11.8)"`. Apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `22.5`-to-`12.2` tree MSE drop versus the flat `20.0` spline curve, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-11
+#| echo: false
+learnr2::question(
+  "Polish that figure into a publication-ready graphic comparing both bagged trajectories (Bagged Regression Trees vs Bagged Cubic B-Spline across B = 1..100) alongside horizontal dashed baselines for Single CART Tree (22.5), Single Cubic B-Spline (20.0), and CV-Stacked Ensemble (11.8). Apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 22.5-to-12.2 tree MSE drop versus the flat 20.0 spline curve, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-11-answer
+#| echo: true
+#| fig-alt: "Line chart of held-out test MSE across 1 to 100 bootstrap replicates on 100 Los Angeles ozone test days. Bagged Regression Trees plunge from 38.9 at 1 tree to 12.2 at 100 trees (well below the 22.5 single-tree line), while Bagged Cubic B-Splines stay flat around 20.2 along the 20.0 single-spline baseline, and CV-Stacked Ensemble sits lowest at 11.8."
+oz_base <- as.data.frame(read_csv("data/laozone.csv", show_col_types = FALSE))
+set.seed(808)
+tr_idx <- sample(nrow(oz_base), 230)
+oz_tr <- oz_base[tr_idx, ]
+oz_te <- oz_base[-tr_idx, ]
+ctrl <- rpart.control(cp = 0.005, minsplit = 5, xval = 0)
+
+mse_tree <- mean((oz_te$ozone - predict(rpart(ozone ~ ., data = oz_tr, control = ctrl), oz_te))^2)
+mse_sp <- mean((oz_te$ozone - predict(lm(ozone ~ ns(temp, df = 5), data = oz_tr), oz_te))^2)
+
+set.seed(808)
+tree_mat <- replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(rpart(ozone ~ ., data = oz_tr[b_id, ], control = ctrl), oz_te)
+})
+set.seed(808)
+sp_mat <- replicate(100, {
+  b_id <- sample(nrow(oz_tr), replace = TRUE)
+  predict(lm(ozone ~ ns(temp, df = 5), data = oz_tr[b_id, ]), oz_te)
+})
+
+denom <- matrix(1:100, nrow(oz_te), 100, byrow = TRUE)
+curve_df <- bind_rows(
+  tibble(
+    B = 1:100,
+    series = "Bagged Regression Trees",
+    mse = colMeans((t(apply(tree_mat, 1, cumsum)) / denom - oz_te$ozone)^2)
+  ),
+  tibble(
+    B = 1:100,
+    series = "Bagged Cubic B-Spline (Temp)",
+    mse = colMeans((t(apply(sp_mat, 1, cumsum)) / denom - oz_te$ozone)^2)
+  )
+)
+
+ref_df <- tibble(
+  y = c(mse_tree, mse_sp, 11.8),
+  label = c(
+    "Single CART Tree (22.5)",
+    "Single B-Spline (20.0)",
+    "CV-Stacked Ensemble (11.8)"
+  )
+)
+
+ggplot(curve_df, aes(x = B, y = mse, color = series)) +
+  geom_hline(
+    yintercept = c(mse_tree, mse_sp, 11.8),
+    linetype = "dashed", color = "grey65", linewidth = 0.5
+  ) +
+  geom_line(linewidth = 1) +
+  annotate(
+    "text", x = 99, y = ref_df$y + c(1.0, 1.0, -1.0),
+    label = ref_df$label, hjust = 1, size = 3.2, color = "grey30"
+  ) +
+  scale_x_continuous(breaks = c(1, 25, 50, 75, 100)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Held-Out Test Error Across 1 to 100 Bootstrap Models for LA Ozone",
+    subtitle = "Bagging cuts unstable regression tree MSE by 45.8% (22.5 to 12.2) while leaving\nthe linear B-spline flat at 20.2, and CV stacking reaches 11.8",
+    x = "Number of Bootstrap Replicates Averaged (B)",
+    y = "Held-Out Test Mean Squared Error (squared pphm)",
+    color = NULL,
+    caption = "Source: Breiman (1976) Los Angeles basin ozone study (230 train / 100 test days)"
+  )
+```
+
+###
+
+Plotting both bagging curves on the same axes crystallizes Chapter 8's central ensemble lesson: bootstrap averaging shrinks variance for adaptive step-function learners (**rpart** trees) without shifting bias, while cross-validated stacking goes one step further by combining smooth additive structure with tree interactions.
+
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: bagging-and-stacking-los-angeles-ozone-models-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line chart tracks held-out test mean squared error across `1` to `100` bootstrap replicates on `100` Los Angeles ozone test days for bagged regression trees versus bagged cubic B-splines on temperature. Bagged regression trees plunge from `38.9` at `1` tree to `13.0` by `25` trees and `12.2` at `100` trees (beating the single CART tree's `22.5`), whereas the bagged B-spline stays flat around `20.2` right along the `20.0` single-spline baseline, and the cross-validated stacked ensemble sits lowest at `11.8`.
+
+###
+
+When a model class itself is too restrictive — such as single-split decision stumps trying to capture an additive or diagonal boundary — variance reduction via bagging cannot reduce structural bias, motivating sequential *boosting* in Chapter 10.
+
+## Summary
+
+This tutorial covered Chapter 8: Model Inference and Averaging from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how expectation-maximization estimates latent Gaussian mixtures, how bootstrap resampling quantifies parameter uncertainty, and how bagging and cross-validated stacking cut prediction error across `20` bimodal mixture observations and `330` Los Angeles basin ozone days.
+
+For foundational papers behind the algorithms developed here, read Arthur Dempster, Nan Laird, and Donald Rubin's [*Maximum Likelihood from Incomplete Data via the EM Algorithm*](https://doi.org/10.1111/j.2517-6161.1977.tb01600.x) in the *Journal of the Royal Statistical Society* and Leo Breiman's [*Bagging Predictors*](https://doi.org/10.1007/BF00058655) and [*Stacked Regressions*](https://doi.org/10.1007/BF00117832) in *Machine Learning*.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/model-inference/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto analysis pairs latent-variable EM density estimation ($\hat{\mu}_1 = 1.08$, $\hat{\mu}_2 = 4.66$, $\hat{\pi} = 0.45$, log-likelihood gain `3.25` over a single Gaussian) with empirical proof on Los Angeles ozone that bagging cuts tree MSE from `22.5` to `12.2` and CV stacking lowers it further to `11.8`.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/model-inference/`.
+
+###
+
+Across inference and prediction alike, Chapter 8 unifies frequentist resampling and Bayesian averaging: bootstrap replicates approximate posterior uncertainty for parameters while bootstrap aggregation and cross-validated stacking approximate posterior model averaging for predictions.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "model-inference")
+```

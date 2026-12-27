@@ -1,0 +1,2 @@
+phoneme.csv.gz: Full 4,509-utterance TIMIT speech log-periodogram dataset across 256 frequencies (f1..f256), 5 phoneme labels (g: aa, ao, dcl, iy, sh), and speaker train/test tags from https://hastie.su.domains/ElemStatLearn/datasets/phoneme.data.
+bone.csv: 485 longitudinal relative spinal bone mineral density measurements on North American adolescents (Bachrach et al., 1999) from https://hastie.su.domains/ElemStatLearn/datasets/bone.data.

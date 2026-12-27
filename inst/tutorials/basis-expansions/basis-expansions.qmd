@@ -1,0 +1,1151 @@
+---
+title: "Basis Expansions and Regularization"
+subtitle: "Natural cubic splines, spectral feature filtering, smoothing splines, and generalized cross-validation on speech and bone growth data."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 5
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(splines)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 5: Basis Expansions and Regularization from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how piecewise polynomials, natural cubic splines, and roughness penalties control model flexibility by filtering `256`-frequency speech log-periodograms across `4,509` utterances and smoothing adolescent spinal bone mineral density trajectories across `485` clinical visits. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `basis-expansions`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Basis Expansions and Regularization"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named basis-expansions. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Basis Expansions and Regularization\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Classical regression and logistic classifiers assume the target response or log-odds varies linearly in the raw inputs $X$, which functions mainly as a convenient first-order Taylor approximation. A *linear basis expansion* $f(X) = \sum_{m=1}^M \beta_m h_m(X)$ replaces or augments $X$ with nonlinear transformations $h_m(X)$ while keeping parameter estimation linear in $\beta$.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[splines](https://stat.ethz.ch/R-manual/R-devel/library/splines/html/00Index.html)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, splines, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(splines)
+library(broom)
+library(scales)
+```
+
+###
+
+Base R ships **splines** for fixed-knot B-spline and natural cubic spline bases alongside **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** for penalized cubic smoothing splines. For multidimensional thin-plate splines, generalized additive models, and functional curve registration, analysts extend that toolkit with **[mgcv](https://cran.r-project.org/package=mgcv)** and **[fda](https://cran.r-project.org/package=fda)**.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `basis-expansions` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the basis-expansions repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+basis-expansions $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Global high-degree polynomials oscillate wildly near domain boundaries because adjusting one polynomial weight perturbs fits across the entire predictor range. Piecewise polynomials and splines localize flexibility between interior *knots* $\xi_1, \dots, \xi_K$ while enforcing smooth derivative continuity across knot boundaries.
+
+## Filtering speech spectra with natural splines
+
+Acoustic speech recognition samples digitized sound waves across hundreds of correlated frequency channels, leaving far too few utterances per parameter for unconstrained logistic regression. This section projects `256`-point log-periodograms onto a `12`-parameter natural cubic spline basis to separate two easily confused spoken vowels.
+
+### Exercise 1
+
+Download `phoneme.csv.gz` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/basis-expansions/data/phoneme.csv.gz` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-1
+#| echo: false
+learnr2::question(
+  "Download phoneme.csv.gz from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/basis-expansions/data/phoneme.csv.gz into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+basis-expansions $ ls data
+phoneme.csv.gz
+```
+
+###
+
+Extracted from the DARPA TIMIT continuous-speech corpus, `phoneme.csv.gz` stores `4,509` spoken phoneme frames across `256` uniformly spaced spectral frequencies (`f1` through `f256`), phoneme class `g`, and a speaker identifier `speaker`. **[readr](https://readr.tidyverse.org/)** decompresses `.csv.gz` archives transparently without an explicit unzip step.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/phoneme.csv.gz` without column-type messages into `phoneme` and prints `phoneme` directly (not `glimpse()`, since there are `258` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/phoneme.csv.gz without column-type messages into phoneme and prints phoneme directly (not glimpse(), since there are 258 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-2-answer
+#| echo: true
+phoneme <- read_csv("data/phoneme.csv.gz", show_col_types = FALSE)
+phoneme
+```
+
+###
+
+Each row samples a continuous log-periodogram curve $X(f)$ across `256` frequency bins (`f1` to `f256`). Whereas univariate regression uses splines to *expand* one predictor into $M$ nonlinear features, functional classification uses splines to *compress* `256` noisy coordinates down to $M \ll 256$ smooth basis weights.
+
+### Exercise 3
+
+Remove the bare `phoneme` print line from that data chunk so only `phoneme <- read_csv("data/phoneme.csv.gz", show_col_types = FALSE)` stays there, then start a new working chunk below it that summarizes `utterances`, `train_n` (`speaker` starting with `"train"`), `test_n` (`speaker` starting with `"test"`), and distinct `speakers` grouped by phoneme `g`, sorted from largest to smallest `utterances`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-3
+#| echo: false
+learnr2::question(
+  "Remove the bare phoneme print line from that data chunk so only phoneme <- read_csv(\"data/phoneme.csv.gz\", show_col_types = FALSE) stays there, then start a new working chunk below it that summarizes utterances, train_n (speaker starting with \"train\"), test_n (speaker starting with \"test\"), and distinct speakers grouped by phoneme g, sorted from largest to smallest utterances. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-3-answer
+#| echo: true
+phoneme |>
+  summarize(
+    utterances = n(),
+    train_n = sum(str_starts(speaker, "train")),
+    test_n = sum(str_starts(speaker, "test")),
+    speakers = n_distinct(speaker),
+    .by = g
+  ) |>
+  arrange(desc(utterances))
+```
+
+###
+
+Across `4,509` utterances (`3,340` training and `1,169` test) recorded from `437` speakers, counts span `"iy"` as in *heed* (`1,163`), `"ao"` as in *water* (`1,022`), `"sh"` as in *she* (`872`), `"dcl"` stop closure before *d* (`757`), and `"aa"` as in *dark* (`695`). Partitioning `"train."` and `"test."` at the speaker level ensures held-out evaluation tests recognition on unseen human voices rather than memorized vocal tracts.
+
+### Exercise 4
+
+Filter `phoneme` to the acoustically similar back-vowel pair `"aa"` and `"ao"`, and summarize `utterances`, `train_n`, `test_n`, and mean log-periodogram intensity at `f2`, `f20`, `f40`, `f100`, and `f200` (rounded to `1` decimal place) grouped by `g`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-4
+#| echo: false
+learnr2::question(
+  "Filter phoneme to the acoustically similar back-vowel pair \"aa\" and \"ao\", and summarize utterances, train_n, test_n, and mean log-periodogram intensity at f2, f20, f40, f100, and f200 (rounded to 1 decimal place) grouped by g. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-4-answer
+#| echo: true
+phoneme |>
+  filter(g %in% c("aa", "ao")) |>
+  summarize(
+    utterances = n(),
+    train_n = sum(str_starts(speaker, "train")),
+    test_n = sum(str_starts(speaker, "test")),
+    across(c(f2, f20, f40, f100, f200), ~ round(mean(.x), 1)),
+    .by = g
+  )
+```
+
+###
+
+Together `"aa"` (`695` utterances) and `"ao"` (`1,022` utterances) form a `1,717`-utterance binary benchmark (`1,278` training and `439` test). Whereas `"ao"` edges slightly higher at `f2` (`13.5` vs `13.0`), `"aa"` opens a `3.3`-unit vocal-tract resonance lead around `f40` (`18.8` vs `15.5`) before both vowels fade toward lower energy at `f200` (`9.5` vs `8.7`).
+
+### Exercise 5
+
+Fit an unconstrained logistic regression predicting `"aa"` (`1` for `"aa"`, `0` for `"ao"`) from all `256` raw frequencies (`f1` through `f256`) on the `1,278` training utterances, and evaluate `0.5`-threshold classification error on both the `1,278` training and `439` test utterances. Replace the code in that chunk to return a one-row tibble with `model` (`"Unconstrained (256 freq)"`), `df` (`256`), `train_error`, `test_error`, `coef_sd` (the standard deviation of the `256` frequency slopes), and `lag1_cor` (the correlation between adjacent slopes `1..255` and `2..256`), rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-5
+#| echo: false
+learnr2::question(
+  "Fit an unconstrained logistic regression predicting \"aa\" (1 for \"aa\", 0 for \"ao\") from all 256 raw frequencies (f1 through f256) on the 1,278 training utterances, and evaluate 0.5-threshold classification error on both the 1,278 training and 439 test utterances. Replace the code in that chunk to return a one-row tibble with model (\"Unconstrained (256 freq)\"), df (256), train_error, test_error, coef_sd (the standard deviation of the 256 frequency slopes), and lag1_cor (the correlation between adjacent slopes 1..255 and 2..256), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-5-answer
+#| echo: true
+aa_tr <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "train"))
+aa_te <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "test"))
+X_tr <- as.matrix(select(aa_tr, f1:f256))
+X_te <- as.matrix(select(aa_te, f1:f256))
+y_tr <- as.integer(aa_tr$g == "aa")
+y_te <- as.integer(aa_te$g == "aa")
+
+fit_raw <- glm.fit(cbind(1, X_tr), y_tr, family = binomial())
+b_raw <- fit_raw$coefficients[-1]
+
+tibble(
+  model = "Unconstrained (256 freq)",
+  df = 256L,
+  train_error = round(mean((fit_raw$fitted.values > 0.5) != y_tr), 3),
+  test_error = round(mean((plogis(cbind(1, X_te) %*% fit_raw$coefficients)[, 1] > 0.5) != y_te), 3),
+  coef_sd = round(sd(b_raw), 3),
+  lag1_cor = round(cor(b_raw[-256], b_raw[-1]), 3)
+)
+```
+
+###
+
+With `1,278` training utterances across `256` strongly positively correlated spectral bins — only `5` utterances per slope — maximum likelihood induces negative adjacent-slope correlation (`-0.136`) and large instability (`coef_sd = 0.188`). Unconstrained logistic regression drives `train_error` down to `0.093` (`9.3%`) while held-out `test_error` jumps to `0.244` (`24.4%`).
+
+### Exercise 6
+
+Restrict the contrast curve $\beta(f) = \sum_{m=1}^{12} h_m(f)\theta_m$ to a `12`-degree-of-freedom natural cubic spline basis matrix $H$ over frequencies `1` through `256`, filter the spectral matrices via $X^* = X H$, fit logistic regression on the `12` filtered training features, reconstruct $\hat{\beta}(f) = H \hat{\theta}$, and return the same six-column summary row (`"Natural spline (12 df)"`, `df = 12`, `train_error`, `test_error`, `coef_sd`, and `lag1_cor`) rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-6
+#| echo: false
+learnr2::question(
+  "Restrict the contrast curve beta(f) to a 12-degree-of-freedom natural cubic spline basis matrix H over frequencies 1 through 256, filter the spectral matrices via X_star = X %*% H, fit logistic regression on the 12 filtered training features, reconstruct beta_hat(f) = H %*% theta_hat, and return the same six-column summary row (\"Natural spline (12 df)\", df = 12, train_error, test_error, coef_sd, and lag1_cor) rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-6-answer
+#| echo: true
+aa_tr <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "train"))
+aa_te <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "test"))
+X_tr <- as.matrix(select(aa_tr, f1:f256))
+X_te <- as.matrix(select(aa_te, f1:f256))
+y_tr <- as.integer(aa_tr$g == "aa")
+y_te <- as.integer(aa_te$g == "aa")
+
+H12 <- ns(1:256, df = 12)
+fit_ns12 <- glm.fit(cbind(1, X_tr %*% H12), y_tr, family = binomial())
+b_ns12 <- as.vector(H12 %*% fit_ns12$coefficients[-1])
+
+tibble(
+  model = "Natural spline (12 df)",
+  df = 12L,
+  train_error = round(mean((fit_ns12$fitted.values > 0.5) != y_tr), 3),
+  test_error = round(mean((plogis(cbind(1, X_te %*% H12) %*% fit_ns12$coefficients)[, 1] > 0.5) != y_te), 3),
+  coef_sd = round(sd(b_ns12), 3),
+  lag1_cor = round(cor(b_ns12[-256], b_ns12[-1]), 3)
+)
+```
+
+###
+
+A *cubic spline* joins piecewise cubics with continuous first and second derivatives at interior knots, and a *natural cubic spline* enforces linearity (zero second and third derivatives) beyond both boundary knots to curb edge variance and reclaim `4` degrees of freedom. Linearly filtering $X^* = X H$ cuts slope count from `256` to `12`, lifts `lag1_cor` to `0.995`, and lowers held-out `test_error` from `0.244` down to `0.187` (`18.7%`).
+
+### Exercise 7
+
+Compare natural cubic spline filtering across `df` in `4`, `8`, `12`, `24`, and `48` against the unconstrained `256`-frequency logistic model. Replace the code in that chunk to display a six-row table with `model`, `df`, integer `aic`, `train_error`, and `test_error` (with error rates rounded to `3` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-7
+#| echo: false
+learnr2::question(
+  "Compare natural cubic spline filtering across df in 4, 8, 12, 24, and 48 against the unconstrained 256-frequency logistic model. Replace the code in that chunk to display a six-row table with model, df, integer aic, train_error, and test_error (with error rates rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-7-answer
+#| echo: true
+aa_tr <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "train"))
+aa_te <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "test"))
+X_tr <- as.matrix(select(aa_tr, f1:f256))
+X_te <- as.matrix(select(aa_te, f1:f256))
+y_tr <- as.integer(aa_tr$g == "aa")
+y_te <- as.integer(aa_te$g == "aa")
+fit_raw <- glm.fit(cbind(1, X_tr), y_tr, family = binomial())
+
+map_dfr(c(4L, 8L, 12L, 24L, 48L), \(d) {
+  H <- ns(1:256, df = d)
+  f <- glm.fit(cbind(1, X_tr %*% H), y_tr, family = binomial())
+  p_tr <- f$fitted.values > 0.5
+  p_te <- plogis(cbind(1, X_te %*% H) %*% f$coefficients)[, 1] > 0.5
+  tibble(
+    model = paste0("Natural spline (", d, " df)"),
+    df = d,
+    aic = as.integer(round(f$aic)),
+    train_error = round(mean(p_tr != y_tr), 3),
+    test_error = round(mean(p_te != y_te), 3)
+  )
+}) |>
+  bind_rows(
+    tibble(
+      model = "Unconstrained (256 freq)",
+      df = 256L,
+      aic = as.integer(round(fit_raw$aic)),
+      train_error = round(mean((fit_raw$fitted.values > 0.5) != y_tr), 3),
+      test_error = round(mean((plogis(cbind(1, X_te) %*% fit_raw$coefficients)[, 1] > 0.5) != y_te), 3)
+    )
+  )
+```
+
+###
+
+Training error falls monotonically from `0.232` at `4` df down to `0.093` at `256` raw frequencies, whereas held-out `test_error` traces a classic bias-variance U-shape: `4` df underfits (`0.267`), `12` df achieves the lowest test error (`0.187`, `aic = 994`), `24` and `48` df creep up to `0.203` (`aic = 978` and `984`), and unconstrained fitting climbs to `0.244` (`aic = 1099`).
+
+### Exercise 8
+
+Describe what this model-comparison table shows.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-8
+#| echo: false
+learnr2::question(
+  "Describe what this model-comparison table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The six-row table compares training AIC, training misclassification rate, and held-out test misclassification rate as spectral flexibility grows from `4` to `48` natural cubic spline degrees of freedom up to all `256` unconstrained frequencies. Although training error drops steadily from `0.232` to `0.093`, held-out test error reaches its minimum of `0.187` at `12` degrees of freedom compared with `0.267` at `4` degrees of freedom and `0.244` for the unconstrained `256`-frequency model.
+
+###
+
+Chapter 5 organizes basis-dictionary complexity control into three broad families: *restriction* methods that limit basis size beforehand (`df = 12`), *selection* methods that greedily retain informative basis functions (such as CART, MARS, and boosting), and *regularization* methods that keep a rich basis while penalizing coefficient size or roughness.
+
+### Exercise 9
+
+Make a rough line plot comparing the `256` unconstrained logistic regression slopes against the smooth `12`-df natural cubic spline coefficient curve across `frequency` `1` to `256`, including a horizontal dashed line at `0`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-9
+#| echo: false
+learnr2::question(
+  "Make a rough line plot comparing the 256 unconstrained logistic regression slopes against the smooth 12-df natural cubic spline coefficient curve across frequency 1 to 256, including a horizontal dashed line at 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-9-answer
+#| echo: true
+#| fig-alt: "Line chart of logistic regression coefficients across frequencies 1 to 256 comparing the jagged unconstrained 256-frequency fit and the smooth 12-df natural cubic spline curve. The unconstrained curve oscillates sharply between -0.74 and +0.47, while the smooth spline curve dips slightly negative near frequency 17, peaks near frequency 45, and stays close to zero above frequency 125."
+aa_tr <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "train"))
+X_tr <- as.matrix(select(aa_tr, f1:f256))
+y_tr <- as.integer(aa_tr$g == "aa")
+
+H12 <- ns(1:256, df = 12)
+b_raw <- glm.fit(cbind(1, X_tr), y_tr, family = binomial())$coefficients[-1]
+b_ns12 <- as.vector(H12 %*% glm.fit(cbind(1, X_tr %*% H12), y_tr, family = binomial())$coefficients[-1])
+
+tibble(
+  frequency = 1:256,
+  Unconstrained = b_raw,
+  `Natural Spline (12 df)` = b_ns12
+) |>
+  pivot_longer(-frequency, names_to = "model", values_to = "beta") |>
+  ggplot(aes(x = frequency, y = beta, color = model)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_line()
+```
+
+###
+
+Viewing $\log[\Pr(\text{aa}\mid X)/\Pr(\text{ao}\mid X)] \approx \beta_0 + \sum_{j=1}^{256} X(f_j)\beta(f_j)$ as a discretized contrast integral $\int X(f)\beta(f)\,df$ clarifies the smooth curve immediately: negative weights near `f17` (`-0.054`) favor `"ao"`, positive weights near `f45` (`+0.074`) favor `"aa"`, and frequencies above `125` contribute almost zero signal.
+
+### Exercise 10
+
+Polish that spectral coefficient comparison into a publication-ready figure. Plot the unconstrained `256`-frequency slopes in muted grey (`"Unconstrained GLM (256 params, 24.4% test error)"`) behind a bold crimson curve (`"#c0392b"`) for `"Natural Cubic Spline (12 df, 18.7% test error)"`, include a dashed zero reference line, apply `theme_minimal()` with the legend on top, and add a declarative title, a takeaway subtitle citing the `24.4%` to `18.7%` test error drop, human-readable axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-10
+#| echo: false
+learnr2::question(
+  "Polish that spectral coefficient comparison into a publication-ready figure. Plot the unconstrained 256-frequency slopes in muted grey (\"Unconstrained GLM (256 params, 24.4% test error)\") behind a bold crimson curve (\"#c0392b\") for \"Natural Cubic Spline (12 df, 18.7% test error)\", include a dashed zero line, apply theme_minimal() with the legend on top, and add a declarative title, a takeaway subtitle citing the 24.4% to 18.7% test error drop, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-10-answer
+#| echo: true
+#| fig-alt: "Line chart of logistic regression contrast coefficients across 256 log-periodogram frequencies separating vowels aa and ao on 1,278 training utterances. Muted grey spikes from the unconstrained 256-parameter fit swing wildly between -0.74 and +0.47, while the bold crimson 12-df natural cubic spline curve smoothly captures low-frequency vocal resonance below frequency 100 and cuts test error from 24.4% to 18.7%."
+aa_tr <- phoneme |> filter(g %in% c("aa", "ao"), str_starts(speaker, "train"))
+X_tr <- as.matrix(select(aa_tr, f1:f256))
+y_tr <- as.integer(aa_tr$g == "aa")
+
+H12 <- ns(1:256, df = 12)
+b_raw <- glm.fit(cbind(1, X_tr), y_tr, family = binomial())$coefficients[-1]
+b_ns12 <- as.vector(H12 %*% glm.fit(cbind(1, X_tr %*% H12), y_tr, family = binomial())$coefficients[-1])
+
+raw_lbl <- "Unconstrained GLM (256 params, 24.4% test error)"
+ns_lbl <- "Natural Cubic Spline (12 df, 18.7% test error)"
+
+tibble(frequency = 1:256, raw = b_raw, smooth = b_ns12) |>
+  ggplot(aes(x = frequency)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey40") +
+  geom_line(aes(y = raw, color = raw_lbl), linewidth = 0.45, alpha = 0.85) +
+  geom_line(aes(y = smooth, color = ns_lbl), linewidth = 1.25) +
+  scale_color_manual(values = setNames(c("grey60", "#c0392b"), c(raw_lbl, ns_lbl))) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Spectral Logistic Regression Contrast for Spoken Vowels 'aa' vs 'ao'",
+    subtitle = "Filtering 256 frequencies through a 12-df natural cubic spline eliminates\nhigh-frequency coefficient oscillation and cuts test error from 24.4% to 18.7%",
+    x = "Log-Periodogram Frequency Index (1 to 256)",
+    y = "Logistic Regression Coefficient (log-odds toward 'aa')",
+    color = NULL,
+    caption = "Source: TIMIT phoneme benchmark (1,278 training and 439 test utterances across 437 speakers)"
+  )
+```
+
+###
+
+Rather than evaluating ill-conditioned truncated powers $(f - \xi_k)_+^3$ directly (where $256^3$ exceeds `16` million), **splines** represents cubic splines in a compact *B-spline* basis built from divided differences whose basis functions vanish outside spans of `5` consecutive knots.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line chart overlays two logistic regression coefficient curves across `256` spectral frequencies for classifying spoken vowels `"aa"` versus `"ao"`. The unconstrained `256`-parameter fit in grey oscillates wildly between `-0.74` and `+0.47` across all frequencies and suffers `24.4%` test error, whereas the crimson `12`-df natural cubic spline curve isolates the low-frequency contrast below index `100` (dipping near `17` and peaking near `45`) and lowers held-out test error to `18.7%`.
+
+###
+
+Pre-specifying `df = 12` still requires choosing a fixed knot count. *Smoothing splines* bypass knot selection entirely by placing a knot at every unique predictor value and damping second-derivative curvature continuously through a penalty parameter $\lambda$.
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add phoneme natural spline classification analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: filtering-speech-spectra-with-natural-splines-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add phoneme natural spline classification analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+basis-expansions $ git log --oneline -3
+b4c5d6e Add phoneme natural spline classification analysis
+a1b2c3d Initial setup
+```
+
+###
+
+Shifting from discrete basis projection on a uniform `256`-channel grid to continuous longitudinal regression lets us inspect linear smoother matrices $S_\lambda$, Demmler-Reinsch eigen-shrinkage, and Generalized Cross-Validation directly.
+
+## Smoothing adolescent spinal bone growth
+
+Bachrach et al. (`1999`) measured annualized relative changes in lumbar spine bone mineral density (`spnbmd`) across `485` clinic visits from `261` North American adolescents and young adults. This section fits cubic smoothing splines by gender, constructs an explicit smoother matrix $S_\lambda$ to verify degrees of freedom and Generalized Cross-Validation, and compares female and male pubertal growth spurts.
+
+### Exercise 1
+
+Download `bone.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/basis-expansions/data/bone.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-1
+#| echo: false
+learnr2::question(
+  "Download bone.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/basis-expansions/data/bone.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+basis-expansions $ ls data
+bone.csv  phoneme.csv.gz
+```
+
+###
+
+Each observation in `bone.csv` records the relative annual change in spinal bone mineral density between two consecutive dual-energy X-ray absorptiometry scans spaced roughly one year apart. Modeling growth velocity rather than cumulative bone mass highlights the exact timing of the adolescent pubertal spurt.
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/bone.csv` without column-type messages and displays its structure with `glimpse()` (it has only `4` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/bone.csv without column-type messages and displays its structure with glimpse() (it has only 4 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-2-answer
+#| echo: true
+read_csv("data/bone.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Repeated `idnum` entries (`1, 1, 1`, `2, 2, 2`) show longitudinal follow-up on the same youth at consecutive ages, with `spnbmd` expressed as a decimal proportion (`0.0601` equals a `6.01%` annual gain in spinal bone mineral density).
+
+### Exercise 3
+
+Replace the code in that chunk to summarize `n_obs`, distinct subjects `n_youth` (`n_distinct(idnum)`), `min_age`, `max_age`, `mean_bmd`, and `neg_share` (the share of visits with `spnbmd < 0`), grouped by `gender` (rounding ages to `1` decimal place, `mean_bmd` to `4`, and `neg_share` to `3`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to summarize n_obs, distinct subjects n_youth (n_distinct(idnum)), min_age, max_age, mean_bmd, and neg_share (the share of visits with spnbmd < 0), grouped by gender (rounding ages to 1 decimal place, mean_bmd to 4, and neg_share to 3). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-3-answer
+#| echo: true
+read_csv("data/bone.csv", show_col_types = FALSE) |>
+  summarize(
+    n_obs = n(),
+    n_youth = n_distinct(idnum),
+    min_age = round(min(age), 1),
+    max_age = round(max(age), 1),
+    mean_bmd = round(mean(spnbmd), 4),
+    neg_share = round(mean(spnbmd < 0), 3),
+    .by = gender
+  )
+```
+
+###
+
+The `485` intervals span `116` males (`226` visits, ages `9.6` to `25.2`) and `145` females (`259` visits, ages `9.4` to `25.6`). Overall mean accrual looks nearly identical across sexes (`0.0396` vs `0.0389`), and roughly one-fifth of intervals (`0.190` male, `0.197` female) register slight negative readings due to scan noise once growth plateaus in late adolescence.
+
+### Exercise 4
+
+Check how spinal accrual shifts across age brackets before fitting smooth curves. Replace the code in that chunk to cut `age` into five left-closed intervals (`[9, 12)`, `[12, 14)`, `[14, 16)`, `[16, 19)`, and `[19, 26)`) and display a wide five-row table of mean `spnbmd` for `male` and `female` (rounded to `4` decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-4
+#| echo: false
+learnr2::question(
+  "Check how spinal accrual shifts across age brackets before fitting smooth curves. Replace the code in that chunk to cut age into five left-closed intervals ([9, 12), [12, 14), [14, 16), [16, 19), and [19, 26)) and display a wide five-row table of mean spnbmd for male and female (rounded to 4 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-4-answer
+#| echo: true
+read_csv("data/bone.csv", show_col_types = FALSE) |>
+  mutate(age_band = cut(age, breaks = c(9, 12, 14, 16, 19, 26), right = FALSE)) |>
+  summarize(mean_spnbmd = round(mean(spnbmd), 4), .by = c(age_band, gender)) |>
+  pivot_wider(names_from = gender, values_from = mean_spnbmd) |>
+  arrange(age_band)
+```
+
+###
+
+Partitioning the domain into disjoint indicator bins $h_m(X) = I(\xi_{m-1} \le X < \xi_m)$ fits an order-`1` piecewise-constant spline whose least-squares weights are simply the bin means. Even five coarse bins expose the developmental crossover: female growth doubles male growth in `[9, 12)` (`0.0774` vs `0.0383`) and peaks in `[12, 14)` (`0.0889`), whereas male growth peaks later in `[14, 16)` (`0.0750` vs `0.0322` for females).
+
+### Exercise 5
+
+Fit cubic smoothing splines separately for `"female"` and `"male"` across four fixed complexity levels (`"df = 4"`, `"df = 8"`, `"df = 12"`, `"df = 20"`) plus automatic Generalized Cross-Validation (`"GCV"`, with `cv = FALSE`). Replace the code in that chunk to evaluate each fit over a `0.05`-year grid across that sex's observed age range and display a `10`-row table with `gender`, `spec`, `eff_df` (rounded to `2` decimals), `lambda` (rounded to `5`), `gcv` (`fit$cv.crit`, rounded to `5`), `peak_age` (rounded to `1`), and `peak_pct` (`100 * max(predicted)`, rounded to `1`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-5
+#| echo: false
+learnr2::question(
+  "Fit cubic smoothing splines separately for \"female\" and \"male\" across four fixed complexity levels (\"df = 4\", \"df = 8\", \"df = 12\", \"df = 20\") plus automatic Generalized Cross-Validation (\"GCV\", with cv = FALSE). Replace the code in that chunk to evaluate each fit over a 0.05-year grid across that sex's observed age range and display a 10-row table with gender, spec, eff_df (rounded to 2 decimals), lambda (rounded to 5), gcv (fit$cv.crit, rounded to 5), peak_age (rounded to 1), and peak_pct (100 * max(predicted), rounded to 1). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-5-answer
+#| echo: true
+bone <- read_csv("data/bone.csv", show_col_types = FALSE)
+
+expand_grid(
+  gender = c("female", "male"),
+  spec = c("df = 4", "df = 8", "df = 12", "df = 20", "GCV")
+) |>
+  pmap_dfr(\(gender, spec) {
+    sub <- filter(bone, .data$gender == .env$gender)
+    fit <- if (spec == "GCV") {
+      smooth.spline(sub$age, sub$spnbmd, cv = FALSE)
+    } else {
+      smooth.spline(sub$age, sub$spnbmd, df = parse_number(spec))
+    }
+    pred <- predict(fit, seq(min(sub$age), max(sub$age), by = 0.05))
+    idx <- which.max(pred$y)
+    tibble(
+      gender = gender,
+      spec = spec,
+      eff_df = round(fit$df, 2),
+      lambda = round(fit$lambda, 5),
+      gcv = round(fit$cv.crit, 5),
+      peak_age = round(pred$x[idx], 1),
+      peak_pct = round(100 * pred$y[idx], 1)
+    )
+  })
+```
+
+###
+
+Minimizing penalized residual sum of squares $\sum_{i=1}^N \{y_i - f(x_i)\}^2 + \lambda \int \{f''(t)\}^2\,dt$ over all twice-differentiable functions yields a unique natural cubic spline regularized by $\lambda$. Oversmoothing females at `df = 4` ($\lambda = 0.0438$) flattens the pubertal peak back to the left boundary (`peak_age = 9.4`), whereas GCV selects `7.64` df for females (`gcv = 0.00127`, peaking at `12.2` years and `9.5%` per year) and `5.56` df for males (`gcv = 0.00175`, peaking `1.9` years later at `14.1` years and `7.2%` per year).
+
+### Exercise 6
+
+Describe what this smoothing-spline comparison table shows.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-6
+#| echo: false
+learnr2::question(
+  "Describe what this smoothing-spline comparison table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The ten-row table compares effective degrees of freedom, roughness penalties `lambda`, GCV error criteria, and estimated peak growth ages and rates across `df = 4`, `8`, `12`, `20`, and automatic GCV for females and males. GCV chooses `7.64` degrees of freedom for females (peaking at age `12.2` with a `9.5%` annual gain) and `5.56` degrees of freedom for males (peaking nearly two years later at age `14.1` with a `7.2%` annual gain), while `df = 4` severely underfits the female spurt (`peak_age = 9.4`) and `df = 20` inflates GCV error in both groups.
+
+###
+
+Notice in the `df = 12` rows that `lambda` equals `0.00025` for females and `0.00022` for males, matching the $\lambda \approx 0.00022$ (`12` effective degrees of freedom) specification plotted in Figure 5.6 of *The Elements of Statistical Learning*.
+
+### Exercise 7
+
+Because a smoothing spline is a linear operator $\hat{f} = S_\lambda y$, applying the GCV-tuned smoother (`spar = fit_fem$spar`) to the `259` unit indicator vectors $e_1, \dots, e_{259}$ on age-sorted `"female"` observations recovers the explicit `259`-by-`259` smoother matrix $S_\lambda$. Replace the code in that chunk to construct `S_fem` and return a one-row verification tibble with `trace_S` ($\text{trace}(S_\lambda)$, `2` decimals), `var_df` ($\text{trace}(S_\lambda^T S_\lambda)$, `2` decimals), Demmler-Reinsch eigenvalues `eig_1`, `eig_2`, `eig_5`, and `eig_8` (`3` decimals), `gcv_formula` ($\frac{1}{N}\sum \{y_i - \hat{f}(x_i)\}^2 / [1 - \text{trace}(S_\lambda)/N]^2$, `5` decimals), and `gcv_builtin` (`fit_fem$cv.crit`, `5` decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-7
+#| echo: false
+learnr2::question(
+  "Because a smoothing spline is a linear operator f_hat = S_lambda %*% y, applying the GCV-tuned smoother (spar = fit_fem$spar) to the 259 unit indicator vectors e_1, ..., e_259 on age-sorted \"female\" observations recovers the explicit 259-by-259 smoother matrix S_lambda. Replace the code in that chunk to construct S_fem and return a one-row verification tibble with trace_S (trace(S_lambda), 2 decimals), var_df (trace(S_lambda^T S_lambda), 2 decimals), Demmler-Reinsch eigenvalues eig_1, eig_2, eig_5, and eig_8 (3 decimals), gcv_formula (mean((y - f_hat)^2) / (1 - trace(S_lambda) / N)^2, 5 decimals), and gcv_builtin (fit_fem$cv.crit, 5 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-7-answer
+#| echo: true
+fem <- read_csv("data/bone.csv", show_col_types = FALSE) |>
+  filter(gender == "female") |>
+  arrange(age)
+
+fit_fem <- smooth.spline(fem$age, fem$spnbmd, cv = FALSE)
+n_fem <- nrow(fem)
+S_fem <- vapply(seq_len(n_fem), \(j) {
+  ej <- numeric(n_fem)
+  ej[j] <- 1
+  fitted(smooth.spline(fem$age, ej, spar = fit_fem$spar))
+}, numeric(n_fem))
+
+ev_fem <- eigen((S_fem + t(S_fem)) / 2, symmetric = TRUE, only.values = TRUE)$values
+yhat_fem <- as.vector(S_fem %*% fem$spnbmd)
+
+tibble(
+  trace_S = round(sum(diag(S_fem)), 2),
+  var_df = round(sum(S_fem^2), 2),
+  eig_1 = round(ev_fem[1], 3),
+  eig_2 = round(ev_fem[2], 3),
+  eig_5 = round(ev_fem[5], 3),
+  eig_8 = round(ev_fem[8], 3),
+  gcv_formula = round(mean((fem$spnbmd - yhat_fem)^2) / (1 - sum(diag(S_fem)) / n_fem)^2, 5),
+  gcv_builtin = round(fit_fem$cv.crit, 5)
+)
+```
+
+###
+
+Every piece of Reinsch smoother theory appears in this single row: `trace_S` equals `7.64` (`eff_df`), `gcv_formula` matches `gcv_builtin` (`0.00127`) identically, `eig_1` and `eig_2` equal `1` because straight lines ($1$ and $\text{age}$) suffer zero curvature penalty, and higher Demmler-Reinsch modes shrink smoothly (`eig_5 = 0.89`, `eig_8 = 0.419`) via $\rho_k(\lambda) = 1/(1 + \lambda d_k)$, making variance degrees of freedom `var_df = 5.97` strictly smaller than `trace_S = 7.64`.
+
+### Exercise 8
+
+Compare an unpenalized straight line (`"Linear OLS (2 df)"`), a fixed-knot regression spline (`"Natural spline (8 df)"`, with `ns(age, df = 7)` plus intercept), and the shrinking `"GCV smoothing spline"` separately for `"female"` and `"male"`. Replace the code in that chunk to display a six-row table with `gender`, `method`, `eff_df` (`2` decimals), `r_sq` (proportion of variance explained on observed points, `3` decimals), and `peak_age` (`1` decimal, evaluated on a `0.05`-year grid). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-8
+#| echo: false
+learnr2::question(
+  "Compare an unpenalized straight line (\"Linear OLS (2 df)\"), a fixed-knot regression spline (\"Natural spline (8 df)\", with ns(age, df = 7) plus intercept), and the shrinking \"GCV smoothing spline\" separately for \"female\" and \"male\". Replace the code in that chunk to display a six-row table with gender, method, eff_df (2 decimals), r_sq (proportion of variance explained on observed points, 3 decimals), and peak_age (1 decimal, evaluated on a 0.05-year grid). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-8-answer
+#| echo: true
+bone <- read_csv("data/bone.csv", show_col_types = FALSE)
+
+map_dfr(c("female", "male"), \(g_val) {
+  sub <- filter(bone, gender == g_val)
+  grid_a <- tibble(age = seq(min(sub$age), max(sub$age), by = 0.05))
+  fit_lm <- lm(spnbmd ~ age, data = sub)
+  fit_ns <- lm(spnbmd ~ ns(age, df = 7), data = sub)
+  fit_ss <- smooth.spline(sub$age, sub$spnbmd, cv = FALSE)
+  pr_lm <- predict(fit_lm, grid_a)
+  pr_ns <- predict(fit_ns, grid_a)
+  pr_ss <- predict(fit_ss, grid_a$age)$y
+  sst <- sum((sub$spnbmd - mean(sub$spnbmd))^2)
+  tibble(
+    gender = g_val,
+    method = c("Linear OLS (2 df)", "Natural spline (8 df)", "GCV smoothing spline"),
+    eff_df = round(c(2, 8, fit_ss$df), 2),
+    r_sq = round(c(
+      1 - sum(resid(fit_lm)^2) / sst,
+      1 - sum(resid(fit_ns)^2) / sst,
+      1 - sum((sub$spnbmd - fitted(fit_ss))^2) / sst
+    ), 3),
+    peak_age = round(c(
+      grid_a$age[which.max(pr_lm)],
+      grid_a$age[which.max(pr_ns)],
+      grid_a$age[which.max(pr_ss)]
+    ), 1)
+  )
+})
+```
+
+###
+
+Whereas straight-line OLS misses the rise-and-fall spurt (`r_sq = 0.364` female, `0.153` male, placing both maxima at minimum observed ages `9.4` and `9.6`), both the `8`-df projection spline and the GCV shrinking spline lift $R^2$ to `0.53` for females and `0.30` for males while agreeing closely on peak ages (`12.5` vs `12.2` for girls and `13.9` vs `14.1` for boys).
+
+### Exercise 9
+
+Evaluate the two GCV smoothing splines (`"female"` and `"male"`) at six landmark ages (`10`, `12`, `14`, `16`, `18`, and `22` years) to quantify the developmental gap across adolescence. Replace the code in that chunk to return a six-row table with `age`, `female_pct` (`100 * pred_f`), `male_pct` (`100 * pred_m`), and `gap_pp` (`female_pct - male_pct`), rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-9
+#| echo: false
+learnr2::question(
+  "Evaluate the two GCV smoothing splines (\"female\" and \"male\") at six landmark ages (10, 12, 14, 16, 18, and 22 years) to quantify the developmental gap across adolescence. Replace the code in that chunk to return a six-row table with age, female_pct (100 * pred_f), male_pct (100 * pred_m), and gap_pp (female_pct - male_pct), rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-9-answer
+#| echo: true
+bone <- read_csv("data/bone.csv", show_col_types = FALSE)
+fit_f <- smooth.spline(bone$age[bone$gender == "female"], bone$spnbmd[bone$gender == "female"], cv = FALSE)
+fit_m <- smooth.spline(bone$age[bone$gender == "male"], bone$spnbmd[bone$gender == "male"], cv = FALSE)
+ages_check <- c(10, 12, 14, 16, 18, 22)
+
+tibble(
+  age = ages_check,
+  female_pct = round(100 * predict(fit_f, ages_check)$y, 2),
+  male_pct = round(100 * predict(fit_m, ages_check)$y, 2),
+  gap_pp = round(female_pct - male_pct, 2)
+)
+```
+
+###
+
+Girls accrue spinal bone `3.99` percentage points per year faster than boys at age `12` (`9.48%` vs `5.49%`), then reverse by almost the exact mirror margin at age `16` (`1.68%` vs `5.65%`, `gap_pp = -3.97`) before both sexes converge near zero (`0.06%` and `0.10%`) by age `22`.
+
+### Exercise 10
+
+Make a rough scatterplot of `spnbmd` (vertical) against `age` (horizontal) colored by `gender`, overlaying the separate `"female"` and `"male"` GCV cubic smoothing spline curves (`cv = FALSE`) and a horizontal dashed zero reference line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-10
+#| echo: false
+learnr2::question(
+  "Make a rough scatterplot of spnbmd (vertical) against age (horizontal) colored by gender, overlaying the separate \"female\" and \"male\" GCV cubic smoothing spline curves (cv = FALSE) and a horizontal dashed zero reference line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-10-answer
+#| echo: true
+#| fig-alt: "Scatterplot of relative change in spinal bone mineral density against age across 485 visits colored by female and male, with GCV cubic smoothing spline curves and a dashed zero line. The female curve peaks sharply near age 12.2 around 0.095, while the male curve peaks later near age 14.1 around 0.072 before both level off near zero after age 20."
+bone <- read_csv("data/bone.csv", show_col_types = FALSE)
+
+curve_df <- map_dfr(c("female", "male"), \(g_val) {
+  sub <- filter(bone, gender == g_val)
+  fit <- smooth.spline(sub$age, sub$spnbmd, cv = FALSE)
+  pr <- predict(fit, seq(min(sub$age), max(sub$age), by = 0.05))
+  tibble(gender = g_val, age = pr$x, spnbmd = pr$y)
+})
+
+ggplot(bone, aes(x = age, y = spnbmd, color = gender)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_point(alpha = 0.55) +
+  geom_line(data = curve_df, linewidth = 1.1)
+```
+
+###
+
+Cubic smoothing splines belong to the general family of *Reproducing Kernel Hilbert Space* (RKHS) estimators $\min_{f \in \mathcal{H}_K} \sum_{i=1}^N L(y_i, f(x_i)) + \lambda \|f\|_{\mathcal{H}_K}^2$, where the representer theorem guarantees a finite $N$-term expansion $f(x) = \sum_{i=1}^N \alpha_i K(x, x_i)$ (plus unpenalized null-space polynomials, as in two-dimensional thin-plate splines).
+
+### Exercise 11
+
+Polish that spinal bone growth chart into a publication-ready graphic. Title-case legend labels (`"Female"` and `"Male"`), format the vertical axis as percentages (`scales::label_percent(accuracy = 1)`), mark each sex's GCV peak with a vertical dotted reference line and filled point (`12.2` years at `9.5%` for `"Female"`, `14.1` years at `7.2%` for `"Male"`), include a dashed zero line, apply `theme_minimal()` with the legend on top, and add a declarative title, a takeaway subtitle citing the `1.9`-year earlier female peak and GCV degrees of freedom, clear axis labels, and a source caption stating `n = 485` visits across `261` youth. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-11
+#| echo: false
+learnr2::question(
+  "Polish that spinal bone growth chart into a publication-ready graphic. Title-case legend labels (\"Female\" and \"Male\"), format the vertical axis as percentages (scales::label_percent(accuracy = 1)), mark each sex's GCV peak with a vertical dotted reference line and filled point (12.2 years at 9.5% for \"Female\", 14.1 years at 7.2% for \"Male\"), include a dashed zero line, apply theme_minimal() with the legend on top, and add a declarative title, a takeaway subtitle citing the 1.9-year earlier female peak and GCV degrees of freedom, clear axis labels, and a source caption stating n = 485 visits across 261 youth. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-11-answer
+#| echo: true
+#| fig-alt: "Scatterplot and GCV cubic smoothing spline curves of annual relative spinal bone mineral density change (%) from age 9.4 to 25.6 across 485 visits in 261 Female and Male adolescents. Female bone accrual peaks at age 12.2 (9.5% per year, 7.64 GCV df), 1.9 years earlier and higher than the Male peak at age 14.1 (7.2% per year, 5.56 GCV df), before both trajectories flatten near 0% after age 20."
+bone <- read_csv("data/bone.csv", show_col_types = FALSE) |>
+  mutate(sex = str_to_title(gender))
+
+curve_df <- map_dfr(c("Female", "Male"), \(s_val) {
+  sub <- filter(bone, sex == s_val)
+  fit <- smooth.spline(sub$age, sub$spnbmd, cv = FALSE)
+  pr <- predict(fit, seq(min(sub$age), max(sub$age), by = 0.05))
+  tibble(sex = s_val, age = pr$x, spnbmd = pr$y)
+})
+
+peaks_df <- curve_df |>
+  slice_max(spnbmd, n = 1, by = sex)
+
+ggplot(bone, aes(x = age, y = spnbmd, color = sex)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey45") +
+  geom_vline(data = peaks_df, aes(xintercept = age, color = sex), linetype = "dotted", linewidth = 0.8, show.legend = FALSE) +
+  geom_point(alpha = 0.45, size = 1.8) +
+  geom_line(data = curve_df, linewidth = 1.25) +
+  geom_point(data = peaks_df, size = 3.4, show.legend = FALSE) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Annual Relative Spinal Bone Mineral Density Growth by Age and Sex",
+    subtitle = "GCV smoothing splines show female bone accrual peaking at age 12.2 (9.5%/yr, 7.64 df),\n1.9 years ahead of the male peak at age 14.1 (7.2%/yr, 5.56 df)",
+    x = "Age (years)",
+    y = "Annual Relative Change in Spinal BMD",
+    color = NULL,
+    caption = "Source: Bachrach et al. (1999) adolescent bone mineral acquisition cohort (n = 485 visits across 261 youth)"
+  )
+```
+
+###
+
+Whereas $L_2$ smoothing splines compress smooth developmental curves like bone accrual by damping high-frequency oscillations globally, *wavelet smoothing* (implemented in packages such as **[wavethresh](https://cran.r-project.org/package=wavethresh)**) applies $L_1$ SURE soft-thresholding $\hat{\theta}_j = \text{sign}(y_j^*)(|y_j^*| - \lambda)_+$ to localized father and mother basis functions so isolated spikes survive without adding wiggles elsewhere.
+
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: smoothing-adolescent-spinal-bone-growth-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The scatterplot and overlaid GCV cubic smoothing spline trajectories track annual percentage change in spinal bone mineral density across `485` clinic visits from `261` female and male youth aged `9.4` to `25.6` years. Female spinal bone growth peaks at age `12.2` at `9.5%` per year (`7.64` effective degrees of freedom), `1.9` years earlier and `2.3` percentage points higher than the male peak at age `14.1` (`7.2%` per year, `5.56` effective degrees of freedom), before both curves decline toward `0%` annual change past age `20`.
+
+###
+
+Univariate smoothing splines also serve as the core backfitting operator inside Chapter 9's *generalized additive models* $f(X) = \alpha + \sum_{j=1}^p f_j(X_j)$, scaling smooth curvature regularization to multi-predictor clinical regression and logistic classification without the exponential $M^p$ explosion of full tensor-product bases.
+
+## Summary
+
+This tutorial covered Chapter 5: Basis Expansions and Regularization from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how piecewise polynomials, natural cubic splines, and roughness penalties control model flexibility by filtering `256`-frequency speech log-periodograms across `4,509` utterances and smoothing adolescent spinal bone mineral density trajectories across `485` clinical visits.
+
+For primary sources behind the data and theory developed in this chapter, read Laura Bachrach and coauthors' longitudinal study [*Bone Mineral Acquisition in Healthy Asian, Hispanic, Black, and Caucasian Youth*](https://doi.org/10.1210/jcem.84.12.6182) in the *Journal of Clinical Endocrinology & Metabolism* and Peter Craven and Grace Wahba's foundational paper [*Smoothing Noisy Data with Spline Functions*](https://doi.org/10.1007/BF01404567) introducing Generalized Cross-Validation.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/basis-expansions/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs functional natural-spline basis filtering on `1,717` `"aa"` and `"ao"` speech spectra (`18.7%` vs `24.4%` test error) with GCV-regularized cubic smoothing splines across `485` adolescent spinal bone growth measurements.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/basis-expansions/`.
+
+###
+
+Whether projecting `256` spectral channels onto `12` natural cubic splines or shrinking `259` B-spline knots via a roughness penalty $\lambda$, basis expansions turn nonlinear function estimation into structured linear algebra governed by effective degrees of freedom.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "basis-expansions")
+```

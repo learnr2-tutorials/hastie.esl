@@ -1,0 +1,1306 @@
+---
+title: "Boosting and Additive Trees"
+subtitle: "Forward stagewise additive modeling, AdaBoost stumps, shrinkage, and gradient boosted trees on 10D spheres and email spam."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 10
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+options(pillar.sigfig = 4)
+library(tidyverse)
+library(rpart)
+library(xgboost)
+library(broom)
+library(scales)
+dir.create("data", showWarnings = FALSE)
+file.copy(
+  system.file("tutorials", "introduction", "data", "spam.csv", package = "hastie.esl"),
+  "data"
+)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how forward stagewise additive modeling, exponential and binomial-deviance losses under label noise, tree interaction depth, learning-rate shrinkage, and stochastic subsampling combine weak trees into strong predictors across a `10`-dimensional nested sphere benchmark and `4,601` Hewlett-Packard emails. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `boosting-additive-trees`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Boosting and Additive Trees"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named boosting-additive-trees. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Boosting and Additive Trees\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Unlike bagging, which averages independent deep trees grown on bootstrap resamples, *boosting* grows shallow trees sequentially, reweighting or residualizing observations so each new tree targets errors left behind by the current additive ensemble.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[rpart](https://cran.r-project.org/package=rpart)**, **[xgboost](https://xgboost.readthedocs.io/)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, rpart, xgboost, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(rpart)
+library(xgboost)
+library(broom)
+library(scales)
+```
+
+###
+
+Recursive partitioning in **rpart** builds single classification and regression trees, while **xgboost** (alongside **[gbm](https://cran.r-project.org/package=gbm)** and **[lightgbm](https://lightgbm.readthedocs.io/)**) implements second-order gradient boosted decision trees for tabular prediction.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `boosting-additive-trees` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the boosting-additive-trees repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+boosting-additive-trees $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Decision trees naturally handle mixed numeric and categorical scales, missing entries, and monotone feature transformations without manual preprocessing, making shallow trees ideal weak learners inside an additive stagewise expansion $f_M(x) = \sum_{m=1}^M \beta_m b(x, \gamma_m)$.
+
+## Boosting decision stumps on a ten-dimensional sphere
+
+Chapter 10 opens with a geometric benchmark in $\mathbb{R}^{10}$: standard Gaussian features $X_1, \dots, X_{10} \sim N(0, 1)$ with class label $Y = +1$ when $\sum_{j=1}^{10} X_j^2 > \chi^2_{10}(0.5)$ and $Y = -1$ otherwise. This section tests why single trees struggle on that boundary while AdaBoost and binomial-deviance stumps thrive.
+
+### Exercise 1
+
+Add a new chunk to `analysis.qmd` that sets `set.seed(1010)`, simulates `1,500` training observations and `1,500` test observations of `10` independent standard normal features (`x1` through `x10`), assigns `y` equal to `1` when $\sum_{j=1}^{10} x_j^2 > \chi^2_{10}(0.5)$ (`qchisq(0.5, df = 10)`) and `-1` otherwise, and summarizes `chi_median`, `train_pos_share`, and `test_pos_share` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-1
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that sets set.seed(1010), simulates 1,500 training observations and 1,500 test observations of 10 independent standard normal features (x1 through x10), assigns y equal to 1 when sum(x_j^2) > qchisq(0.5, df = 10) and -1 otherwise, and summarizes chi_median, train_pos_share, and test_pos_share rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-1-answer
+#| echo: true
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+
+tibble(
+  chi_median = round(qchisq(0.5, df = 10), 3),
+  train_pos_share = round(mean(y_tr == 1), 3),
+  test_pos_share = round(mean(y_te == 1), 3)
+)
+```
+
+###
+
+Because $\sum_{j=1}^{10} X_j^2$ follows a $\chi^2_{10}$ distribution with median `9.342`, the nested hypersphere splits space into two balanced classes (`train_pos_share = 0.498` and `test_pos_share = 0.514`) whose Bayes optimal error is `0%`.
+
+### Exercise 2
+
+Compare a two-terminal-node *decision stump* (`maxdepth = 1, cp = 0`) against a default full classification tree (`rpart()`) on that `1,500`-row training and test split (`set.seed(1010)`). Replace the code in that chunk to report `learner`, `train_error`, and `test_error` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-2
+#| echo: false
+learnr2::question(
+  "Compare a two-terminal-node decision stump (maxdepth = 1, cp = 0) against a default full classification tree (rpart()) on that 1,500-row training and test split (set.seed(1010)). Replace the code in that chunk to report learner, train_error, and test_error rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-2-answer
+#| echo: true
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+df_tr <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_tr))
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_te))
+
+list(
+  `Single Stump (Depth 1)` = rpart(y_fac ~ ., data = df_tr, control = rpart.control(maxdepth = 1, cp = 0)),
+  `Single CART Tree` = rpart(y_fac ~ ., data = df_tr)
+) |>
+  imap_dfr(\(fit, nm) tibble(
+    learner = nm,
+    train_error = round(mean(predict(fit, df_tr, type = "class") != df_tr$y_fac), 3),
+    test_error = round(mean(predict(fit, df_te, type = "class") != df_te$y_fac), 3)
+  ))
+```
+
+###
+
+A single axis-aligned stump achieves `0.472` (`47.2%`) test error — barely beating a `50%` coin toss — because slicing one coordinate at a single threshold cannot bracket $X_j^2$ on both sides of zero, and even a full CART tree stalls at `0.249` (`24.9%`) as recursive splits rapidly run out of data in `10` dimensions.
+
+### Exercise 3
+
+Implement Freund and Schapire's discrete AdaBoost.M1 algorithm over `M = 120` decision stumps (`rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)` with `model = FALSE`) on the same `set.seed(1010)` data: initialize uniform weights $w_i = 1/N$, fit weighted stump $G_m(x) \in \{-1, +1\}$, compute weighted error $\text{err}_m$ and stage weight $\alpha_m = \log((1 - \text{err}_m)/\text{err}_m)$, update $w_i \leftarrow w_i \exp(\alpha_m \mathbb{I}(y_i \ne G_m(x_i)))$, and accumulate $f_m(x) = f_{m-1}(x) + \frac{1}{2}\alpha_m G_m(x)$. Display `iter`, `train_err`, `test_err`, and `exp_loss` ($\frac{1}{N}\sum \exp(-y_i f_m(x_i))$) rounded to `3` decimal places at iterations `1, 5, 10, 25, 50, 80, 120`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-3
+#| echo: false
+learnr2::question(
+  "Implement Freund and Schapire's discrete AdaBoost.M1 algorithm over M = 120 decision stumps (rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0) with model = FALSE) on the same set.seed(1010) data, and display iter, train_err, test_err, and exp_loss rounded to 3 decimal places at iterations 1, 5, 10, 25, 50, 80, 120. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-3-answer
+#| echo: true
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+df_tr <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_tr))
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_te))
+stump_ctrl <- rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)
+
+w <- rep(1 / nrow(df_tr), nrow(df_tr))
+f_tr <- rep(0, nrow(df_tr))
+f_te <- rep(0, nrow(df_te))
+snapshots <- list()
+
+for (m in 1:120) {
+  fit_m <- rpart(y_fac ~ ., data = df_tr, weights = w, model = FALSE, control = stump_ctrl)
+  g_tr <- if_else(predict(fit_m, df_tr, type = "class") == "1", 1, -1)
+  g_te <- if_else(predict(fit_m, df_te, type = "class") == "1", 1, -1)
+  err_m <- sum(w * (g_tr != y_tr)) / sum(w)
+  alpha_m <- log((1 - err_m) / pmax(err_m, 1e-10))
+  w <- w * exp(alpha_m * (g_tr != y_tr))
+  w <- w / sum(w)
+  f_tr <- f_tr + 0.5 * alpha_m * g_tr
+  f_te <- f_te + 0.5 * alpha_m * g_te
+  if (m %in% c(1, 5, 10, 25, 50, 80, 120)) {
+    snapshots[[as.character(m)]] <- tibble(
+      iter = m,
+      train_err = round(mean(sign(f_tr) != y_tr), 3),
+      test_err = round(mean(sign(f_te) != y_te), 3),
+      exp_loss = round(mean(exp(-y_tr * f_tr)), 3)
+    )
+  }
+}
+bind_rows(snapshots)
+```
+
+###
+
+Combining `120` tiny two-node stumps drives `test_err` from `0.472` down to `0.219` by iteration `50` (already beating the full `0.249` CART tree) and `0.174` by iteration `120`, while training exponential loss falls smoothly from `0.996` to `0.715`. Because the true log-odds boundary $\sum_{j=1}^{10} X_j^2 - 9.342$ is *additive* in the ten coordinates, additive stumps recover univariate quadratic shapes without partitioning sample size in `10` dimensions!
+
+### Exercise 4
+
+Describe what this AdaBoost iteration table shows.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-4
+#| echo: false
+learnr2::question(
+  "Describe what this AdaBoost iteration table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The seven-row table tracks training error, test error, and average training exponential loss across `1` to `120` AdaBoost decision stumps on the `10`-dimensional sphere benchmark. Test error starts at `0.472` after one stump, drops below a full CART tree (`0.249`) to `0.219` at `50` iterations, and reaches `0.174` at `120` iterations as exponential loss declines from `0.996` to `0.715`.
+
+###
+
+Friedman, Hastie, and Tibshirani (`2000`) proved *why* AdaBoost works statistically: discrete AdaBoost performs forward stagewise additive modeling under exponential penalty $\exp(-y f)$, whose population minimizer equals half the conditional log-odds $\frac{1}{2}\log[\Pr(Y=1\mid x)/\Pr(Y=-1\mid x)]$.
+
+### Exercise 5
+
+Compare four classification loss functions across signed margins $y \cdot f(x) \in \{-2, -1, 0, 1, 2\}$: `misclass_01` ($\mathbb{I}(yf < 0)$), `exponential` ($\exp(-yf)$), scaled `binom_deviance` ($\log(1 + \exp(-2yf))/\log(2)$), and `squared_err` ($(1 - yf)^2$). Replace the code in that chunk to print that five-row comparison table rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-5
+#| echo: false
+learnr2::question(
+  "Compare four classification loss functions across signed margins y * f(x) in c(-2, -1, 0, 1, 2): misclass_01, exponential (exp(-yf)), scaled binom_deviance (log(1 + exp(-2yf)) / log(2)), and squared_err ((1 - yf)^2). Replace the code in that chunk to print that five-row comparison table rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-5-answer
+#| echo: true
+tibble(margin_yf = c(-2, -1, 0, 1, 2)) |>
+  mutate(
+    misclass_01 = as.numeric(margin_yf < 0),
+    exponential = round(exp(-margin_yf), 3),
+    binom_deviance = round(log(1 + exp(-2 * margin_yf)) / log(2), 3),
+    squared_err = round((1 - margin_yf)^2, 3)
+  )
+```
+
+###
+
+Notice two pathologies in that table: `squared_err` rises back up to `1` at $yf = +2$ (penalizing confident *correct* classifications!), while `exponential` explodes to `7.389` at $yf = -2$ compared with linear-tail `binom_deviance` (`5.797`), making exponential loss much more sensitive to mislabeled outliers than binomial deviance.
+
+### Exercise 6
+
+Test that label-noise vulnerability directly: after generating the `set.seed(1010)` sphere data (`x_tr`, `y_tr`, `x_te`, `y_te`), flip `10%` of the `1,500` training labels (`y_noisy <- y_tr`, `flip <- sample(1500, 150)`, `y_noisy[flip] <- -y_noisy[flip]`) while keeping the clean `1,500`-row `y_te` test set. Fit `120` discrete AdaBoost stumps on `y_tr` and on `y_noisy`, and replace the code in that chunk to report `training_labels`, `fit_train_err`, `clean_test_err` rounded to `3` decimal places, and `top25_flipped` (how many of the `25` largest final observation weights `w` belong to `flip`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-6
+#| echo: false
+learnr2::question(
+  "Test that label-noise vulnerability directly: after generating the set.seed(1010) sphere data (x_tr, y_tr, x_te, y_te), flip 10% of the 1,500 training labels (y_noisy <- y_tr, flip <- sample(1500, 150), y_noisy[flip] <- -y_noisy[flip]) while keeping the clean 1,500-row y_te test set. Fit 120 discrete AdaBoost stumps on y_tr and on y_noisy, and replace the code in that chunk to report training_labels, fit_train_err, clean_test_err rounded to 3 decimal places, and top25_flipped (how many of the 25 largest final observation weights w belong to flip). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-6-answer
+#| echo: true
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+y_noisy <- y_tr
+flip <- sample(1500, 150)
+y_noisy[flip] <- -y_noisy[flip]
+
+stump_ctrl <- rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10))
+
+fit_adaboost <- function(y_fit) {
+  df_fit <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_fit))
+  w <- rep(1 / nrow(df_fit), nrow(df_fit))
+  f_in <- rep(0, nrow(df_fit))
+  f_out <- rep(0, nrow(df_te))
+  for (m in 1:120) {
+    fit_m <- rpart(y_fac ~ ., data = df_fit, weights = w, model = FALSE, control = stump_ctrl)
+    g_in <- if_else(predict(fit_m, df_fit, type = "class") == "1", 1, -1)
+    g_out <- if_else(predict(fit_m, df_te, type = "class") == "1", 1, -1)
+    err_m <- sum(w * (g_in != y_fit)) / sum(w)
+    alpha_m <- log((1 - err_m) / pmax(err_m, 1e-10))
+    w <- w * exp(alpha_m * (g_in != y_fit))
+    w <- w / sum(w)
+    f_in <- f_in + 0.5 * alpha_m * g_in
+    f_out <- f_out + 0.5 * alpha_m * g_out
+  }
+  tibble(
+    fit_train_err = round(mean(sign(f_in) != y_fit), 3),
+    clean_test_err = round(mean(sign(f_out) != y_te), 3),
+    top25_flipped = sum(order(w, decreasing = TRUE)[1:25] %in% flip)
+  )
+}
+
+bind_rows(
+  fit_adaboost(y_tr) |> mutate(training_labels = "Clean (0% flipped)", .before = 1),
+  fit_adaboost(y_noisy) |> mutate(training_labels = "Noisy (10% flipped)", .before = 1)
+)
+```
+
+###
+
+Even though corrupted labels make up only `10%` of the training rows, exponential reweighting places `22` of the `25` largest final weights (`88%`) onto those mislabeled points, distorting later stump splits and degrading clean test error from `0.174` to `0.195`.
+
+### Exercise 7
+
+Compare `120`-round **xgboost** binomial-deviance stumps (`objective = "binary:logistic", max_depth = 1, learning_rate = 0.3, tree_method = "hist", nthread = 1` under `set.seed(1010)`, encoding `(y_noisy + 1) / 2`) against `120`-round exponential AdaBoost stumps on that same `10%`-noisy training set. Replace the code in that chunk to report `learner`, `noisy_train_err`, and `clean_test_err` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-7
+#| echo: false
+learnr2::question(
+  "Compare 120-round xgboost binomial-deviance stumps (objective = \"binary:logistic\", max_depth = 1, learning_rate = 0.3, tree_method = \"hist\", nthread = 1 under set.seed(1010), encoding (y_noisy + 1) / 2) against 120-round exponential AdaBoost stumps on that same 10%-noisy training set. Replace the code in that chunk to report learner, noisy_train_err, and clean_test_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-7-answer
+#| echo: true
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+y_noisy <- y_tr
+flip <- sample(1500, 150)
+y_noisy[flip] <- -y_noisy[flip]
+
+df_noisy <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_noisy))
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10))
+stump_ctrl <- rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)
+w <- rep(1 / nrow(df_noisy), nrow(df_noisy))
+f_in <- rep(0, nrow(df_noisy))
+f_out <- rep(0, nrow(df_te))
+
+for (m in 1:120) {
+  fit_m <- rpart(y_fac ~ ., data = df_noisy, weights = w, model = FALSE, control = stump_ctrl)
+  g_in <- if_else(predict(fit_m, df_noisy, type = "class") == "1", 1, -1)
+  g_out <- if_else(predict(fit_m, df_te, type = "class") == "1", 1, -1)
+  err_m <- sum(w * (g_in != y_noisy)) / sum(w)
+  alpha_m <- log((1 - err_m) / pmax(err_m, 1e-10))
+  w <- w * exp(alpha_m * (g_in != y_noisy))
+  w <- w / sum(w)
+  f_in <- f_in + 0.5 * alpha_m * g_in
+  f_out <- f_out + 0.5 * alpha_m * g_out
+}
+
+dtr_noisy <- xgb.DMatrix(x_tr, label = (y_noisy + 1) / 2, nthread = 1)
+dte_clean <- xgb.DMatrix(x_te, label = (y_te + 1) / 2, nthread = 1)
+set.seed(1010)
+bst_stump <- xgb.train(
+  params = list(
+    objective = "binary:logistic",
+    max_depth = 1,
+    learning_rate = 0.3,
+    tree_method = "hist",
+    nthread = 1
+  ),
+  data = dtr_noisy,
+  nrounds = 120,
+  verbose = 0
+)
+
+tibble(
+  learner = c("AdaBoost Stumps (Exponential)", "XGBoost Stumps (Binomial Deviance)"),
+  noisy_train_err = round(c(
+    mean(sign(f_in) != y_noisy),
+    mean(if_else(as.numeric(predict(bst_stump, dtr_noisy)) > 0.5, 1, -1) != y_noisy)
+  ), 3),
+  clean_test_err = round(c(
+    mean(sign(f_out) != y_te),
+    mean(if_else(as.numeric(predict(bst_stump, dte_clean)) > 0.5, 1, -1) != y_te)
+  ), 3)
+)
+```
+
+###
+
+On the exact same `10%`-corrupted training sample, binomial-deviance regression stumps cut clean test error to `0.139` (`13.9%`) compared with `0.195` (`19.5%`) for discrete exponential AdaBoost because bounded logistic gradients keep mislabeled deep-interior points from dominating split selection.
+
+### Exercise 8
+
+Make a rough line plot of clean-label AdaBoost stump `train_err` and `test_err` across all iterations `1` through `120` on the `set.seed(1010)` `10`-dimensional sphere benchmark, adding horizontal dashed reference lines for the single stump (`0.472`) and single CART tree (`0.249`) test errors. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-8
+#| echo: false
+learnr2::question(
+  "Make a rough line plot of clean-label AdaBoost stump train_err and test_err across all iterations 1 through 120 on the set.seed(1010) 10-dimensional sphere benchmark, adding horizontal dashed reference lines for the single stump (0.472) and single CART tree (0.249) test errors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-8-answer
+#| echo: true
+#| fig-alt: "Line chart of AdaBoost training and test misclassification error rates across 1 to 120 stump iterations on the 10-dimensional chi-square sphere, with horizontal dashed lines for a single stump at 0.472 and a single CART tree at 0.249. Boosted stumps cross below the single CART tree at iteration 46 and descend to 0.174 test error by iteration 120."
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+df_tr <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_tr))
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_te))
+stump_ctrl <- rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)
+
+w <- rep(1 / nrow(df_tr), nrow(df_tr))
+f_tr <- rep(0, nrow(df_tr))
+f_te <- rep(0, nrow(df_te))
+curve_df <- map_dfr(1:120, \(m) {
+  fit_m <- rpart(y_fac ~ ., data = df_tr, weights = w, model = FALSE, control = stump_ctrl)
+  g_tr <- if_else(predict(fit_m, df_tr, type = "class") == "1", 1, -1)
+  g_te <- if_else(predict(fit_m, df_te, type = "class") == "1", 1, -1)
+  err_m <- sum(w * (g_tr != y_tr)) / sum(w)
+  alpha_m <- log((1 - err_m) / pmax(err_m, 1e-10))
+  w <<- (w * exp(alpha_m * (g_tr != y_tr))) / sum(w * exp(alpha_m * (g_tr != y_tr)))
+  f_tr <<- f_tr + 0.5 * alpha_m * g_tr
+  f_te <<- f_te + 0.5 * alpha_m * g_te
+  tibble(iter = m, Train = mean(sign(f_tr) != y_tr), Test = mean(sign(f_te) != y_te))
+})
+
+curve_df |>
+  pivot_longer(c(Train, Test), names_to = "split", values_to = "err") |>
+  ggplot(aes(x = iter, y = err, color = split)) +
+  geom_hline(yintercept = c(0.472, 0.249), linetype = "dashed", color = "grey50") +
+  geom_line()
+```
+
+###
+
+Every individual stump is barely better than random guessing, yet reweighting misclassified boundary points forces successive stumps to alternate left and right cuts on $X_1, \dots, X_{10}$, building smooth U-shaped coordinate functions $f_j(X_j) \approx X_j^2 - c_j$.
+
+### Exercise 9
+
+Polish that trajectory plot into a publication-ready figure. Format vertical ticks as percentages (`label_percent()`), label the two horizontal benchmarks (`"Single Stump (47.2%)"` and `"Full CART Tree (24.9%)"`), label curves `"AdaBoost Training Error"` and `"AdaBoost Test Error"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the drop from `47.2%` to `17.4%` test error, readable axis titles, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-9
+#| echo: false
+learnr2::question(
+  "Polish that trajectory plot into a publication-ready figure. Format vertical ticks as percentages (label_percent()), label the two horizontal benchmarks (\"Single Stump (47.2%)\" and \"Full CART Tree (24.9%)\"), label curves \"AdaBoost Training Error\" and \"AdaBoost Test Error\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the drop from 47.2% to 17.4% test error, readable axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-9-answer
+#| echo: true
+#| fig-alt: "Line chart of AdaBoost Training Error and AdaBoost Test Error (%) across 120 decision-stump iterations on a 10-dimensional chi-square sphere benchmark, with dashed horizontal reference lines for Single Stump (47.2%) and Full CART Tree (24.9%). Boosted stumps cut test misclassification from 47.2% at iteration 1 below 24.9% at iteration 46 and down to 17.4% at iteration 120."
+set.seed(1010)
+x_tr <- matrix(rnorm(1500 * 10), ncol = 10)
+y_tr <- if_else(rowSums(x_tr^2) > qchisq(0.5, df = 10), 1, -1)
+x_te <- matrix(rnorm(1500 * 10), ncol = 10)
+y_te <- if_else(rowSums(x_te^2) > qchisq(0.5, df = 10), 1, -1)
+df_tr <- as_tibble(x_tr, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_tr))
+df_te <- as_tibble(x_te, .name_repair = ~ paste0("x", 1:10)) |> mutate(y_fac = factor(y_te))
+stump_ctrl <- rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)
+
+w <- rep(1 / nrow(df_tr), nrow(df_tr))
+f_tr <- rep(0, nrow(df_tr))
+f_te <- rep(0, nrow(df_te))
+curve_df <- map_dfr(1:120, \(m) {
+  fit_m <- rpart(y_fac ~ ., data = df_tr, weights = w, model = FALSE, control = stump_ctrl)
+  g_tr <- if_else(predict(fit_m, df_tr, type = "class") == "1", 1, -1)
+  g_te <- if_else(predict(fit_m, df_te, type = "class") == "1", 1, -1)
+  err_m <- sum(w * (g_tr != y_tr)) / sum(w)
+  alpha_m <- log((1 - err_m) / pmax(err_m, 1e-10))
+  w <<- (w * exp(alpha_m * (g_tr != y_tr))) / sum(w * exp(alpha_m * (g_tr != y_tr)))
+  f_tr <<- f_tr + 0.5 * alpha_m * g_tr
+  f_te <<- f_te + 0.5 * alpha_m * g_te
+  tibble(
+    iter = m,
+    `AdaBoost Training Error` = mean(sign(f_tr) != y_tr),
+    `AdaBoost Test Error` = mean(sign(f_te) != y_te)
+  )
+})
+
+curve_df |>
+  pivot_longer(-iter, names_to = "series", values_to = "err") |>
+  ggplot(aes(x = iter, y = err, color = series)) +
+  geom_hline(yintercept = c(0.472, 0.249), linetype = "dashed", color = "grey45") +
+  annotate("text", x = 98, y = 0.486, label = "Single Stump (47.2%)", size = 3.2, color = "grey30") +
+  annotate("text", x = 98, y = 0.263, label = "Full CART Tree (24.9%)", size = 3.2, color = "grey30") +
+  geom_line(linewidth = 0.9) +
+  scale_y_continuous(labels = label_percent(), limits = c(0.10, 0.52)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "AdaBoost Stump Misclassification Across 120 Boosting Iterations",
+    subtitle = "Additive two-node stumps cut 10D sphere test error from 47.2% to 17.4%,\noutperforming a full CART tree (24.9%) without fitting interaction splits",
+    x = "Number of Boosted Decision Stumps (M)",
+    y = "Misclassification Error Rate",
+    color = NULL,
+    caption = "Source: Simulated 10D nested chi-square sphere (1,500 train, 1,500 test, seed = 1010)"
+  )
+```
+
+###
+
+Controlling tree depth matches the interaction order of the target function: a tree with $J$ terminal nodes can represent interactions of order at most $J - 1$, so stumps ($J = 2$) enforce pure main-effect additivity.
+
+### Exercise 10
+
+Describe what this graphic shows.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-10
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line chart tracks AdaBoost training and test misclassification rates across `120` boosted decision stumps on the `10`-dimensional chi-square sphere problem, alongside dashed benchmarks for a single stump (`47.2%`) and a full CART tree (`24.9%`). Test error drops from `47.2%` at iteration `1` below the `24.9%` full-tree benchmark at iteration `46` and reaches `17.4%` at iteration `120`, while training error falls to `12.4%`.
+
+###
+
+When genuine low-order interactions *do* exist in real tabular data, Friedman's MART / gradient boosting generalizes AdaBoost to binomial deviance or Huber loss using small multi-node trees (`max_depth` around `3` to `6`) regularized by learning-rate shrinkage.
+
+### Exercise 11
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add AdaBoost 10D sphere analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-11
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add AdaBoost 10D sphere analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+boosting-additive-trees $ git log --oneline -3
+b2c3d4e Add AdaBoost 10D sphere analysis
+a1b2c3d Initial setup
+```
+
+###
+
+Gradient boosting replaces exponential reweighting with functional steepest descent: at step $m$, a regression tree fits the negative gradient of any differentiable loss $L(y_i, f(x_i))$ evaluated at $f_{m-1}(x_i)$, followed by line-search leaf updates inside each terminal region.
+
+## Gradient boosted trees, shrinkage, and partial dependence on email spam
+
+Returning to Hewlett-Packard's `4,601`-message email dataset (`3,065` training and `1,536` test messages), this section establishes single-tree baselines, evaluates **xgboost** binomial-deviance boosted trees across tree depth, shrinkage, and stochastic subsampling, audits holdout false positives, and plots partial dependence.
+
+### Exercise 1
+
+Download `spam.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-1
+#| echo: false
+learnr2::question(
+  "Download spam.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+boosting-additive-trees $ ls data
+spam.csv
+```
+
+###
+
+Each of the `4,601` rows in `spam.csv` records `54` word or character percentage features (`0` to `100`), `3` uppercase run-length counts, the binary `spam` target (`1` for spam, `0` for legitimate email), and the official benchmark `test` indicator (`0` for training, `1` for testing).
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/spam.csv` without column-type messages (`read_csv(..., show_col_types = FALSE)`) and summarizes `n_train` (`sum(test == 0)`), `n_test` (`sum(test == 1)`), `train_spam_rate`, and `test_spam_rate` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/spam.csv without column-type messages (read_csv(..., show_col_types = FALSE)) and summarizes n_train (sum(test == 0)), n_test (sum(test == 1)), train_spam_rate, and test_spam_rate rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-2-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+
+tibble(
+  n_train = sum(spam$test == 0),
+  n_test = sum(spam$test == 1),
+  train_spam_rate = round(mean(spam$spam[spam$test == 0]), 3),
+  test_spam_rate = round(mean(spam$spam[spam$test == 1]), 3)
+)
+```
+
+###
+
+Spam prevalence stays nearly identical across the official two-thirds / one-third split: `0.397` (`39.7%`) across the `3,065` training emails and `0.387` (`38.7%`, `595` spam and `941` legitimate emails) across the `1,536` held-out test emails.
+
+### Exercise 3
+
+Establish non-boosted tree baselines on that `3,065` / `1,536` split before boosting: fit a single decision stump (`rpart.control(maxdepth = 1, cp = 0)`) and a default single CART tree (`rpart()`) predicting `factor(spam)` from the `57` email predictors (excluding `test`). Replace the code in that chunk to report `learner`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-3
+#| echo: false
+learnr2::question(
+  "Establish non-boosted tree baselines on that 3,065 / 1,536 split before boosting: fit a single decision stump (rpart.control(maxdepth = 1, cp = 0)) and a default single CART tree (rpart()) predicting factor(spam) from the 57 email predictors (excluding test). Replace the code in that chunk to report learner, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-3-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr_fac <- spam |> filter(test == 0) |> select(-test) |> mutate(spam = factor(spam))
+sp_te_fac <- spam |> filter(test == 1) |> select(-test) |> mutate(spam = factor(spam))
+
+list(
+  `Decision Stump (Depth 1)` = rpart(spam ~ ., data = sp_tr_fac, control = rpart.control(maxdepth = 1, cp = 0)),
+  `Single CART Tree` = rpart(spam ~ ., data = sp_tr_fac)
+) |>
+  imap_dfr(\(fit, nm) tibble(
+    learner = nm,
+    train_error = round(mean(predict(fit, sp_tr_fac, type = "class") != sp_tr_fac$spam), 4),
+    test_error = round(mean(predict(fit, sp_te_fac, type = "class") != sp_te_fac$spam), 4)
+  ))
+```
+
+###
+
+A single one-split stump misclassifies `0.2161` (`21.61%`) of test emails, and a single default CART tree cuts that to `0.1022` (`10.22%`). Cross-validated pruning in Chapter 9 reaches roughly `9%`, while additive splines reach roughly `5.3%`.
+
+### Exercise 4
+
+Replace the code in that chunk to fit six `150`-round **xgboost** logistic models (`objective = "binary:logistic", tree_method = "hist", nthread = 1`, `set.seed(1010)`) crossing `max_depth` in `c(1, 3, 7)` with `learning_rate` in `c(0.5, 0.1)` on the `3,065` training rows (`xgb.DMatrix()`). Display `max_depth`, `learning_rate`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to fit six 150-round xgboost logistic models (objective = \"binary:logistic\", tree_method = \"hist\", nthread = 1, set.seed(1010)) crossing max_depth in c(1, 3, 7) with learning_rate in c(0.5, 0.1) on the 3,065 training rows (xgb.DMatrix()). Display max_depth, learning_rate, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-4-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+sp_te <- filter(spam, test == 1)
+dtr <- xgb.DMatrix(as.matrix(select(sp_tr, -spam, -test)), label = sp_tr$spam, nthread = 1)
+dte <- xgb.DMatrix(as.matrix(select(sp_te, -spam, -test)), label = sp_te$spam, nthread = 1)
+
+expand_grid(max_depth = c(1L, 3L, 7L), learning_rate = c(0.5, 0.1)) |>
+  pmap_dfr(\(max_depth, learning_rate) {
+    set.seed(1010)
+    bst <- xgb.train(
+      params = list(
+        objective = "binary:logistic",
+        max_depth = max_depth,
+        learning_rate = learning_rate,
+        tree_method = "hist",
+        nthread = 1
+      ),
+      data = dtr,
+      nrounds = 150,
+      verbose = 0
+    )
+    tibble(
+      max_depth = max_depth,
+      learning_rate = learning_rate,
+      train_error = round(mean((as.numeric(predict(bst, dtr)) > 0.5) != sp_tr$spam), 4),
+      test_error = round(mean((as.numeric(predict(bst, dte)) > 0.5) != sp_te$spam), 4)
+    )
+  })
+```
+
+###
+
+Moving from a single CART tree (`0.1022`) to `150` boosted trees slashes test error in half: additive stumps (`max_depth = 1`) reach `0.0599` at `learning_rate = 0.1` and `0.0501` at `0.5`, while interaction trees (`max_depth = 3`, `0.0534`, or `max_depth = 7`, `0.0475`) capture joint token patterns such as exclamation marks paired with missing `hp` tokens.
+
+### Exercise 5
+
+Track how shrinkage (`learning_rate` $\nu \in \{0.5, 0.1\}$) governs overfitting across `nrounds = 200` trees at `max_depth = 3` (`tree_method = "hist", nthread = 1`, `set.seed(1010)`). Replace the code in that chunk to evaluate test misclassification at tree counts `10, 25, 50, 100, 150, 200` using `predict(..., iterationrange = c(1, m))`, returning `trees`, `lr_0.5_test_err`, and `lr_0.1_test_err` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-5
+#| echo: false
+learnr2::question(
+  "Track how shrinkage (learning_rate in c(0.5, 0.1)) governs overfitting across nrounds = 200 trees at max_depth = 3 (tree_method = \"hist\", nthread = 1, set.seed(1010)). Replace the code in that chunk to evaluate test misclassification at tree counts 10, 25, 50, 100, 150, 200 using predict(..., iterationrange = c(1, m)), returning trees, lr_0.5_test_err, and lr_0.1_test_err rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-5-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+sp_te <- filter(spam, test == 1)
+dtr <- xgb.DMatrix(as.matrix(select(sp_tr, -spam, -test)), label = sp_tr$spam, nthread = 1)
+dte <- xgb.DMatrix(as.matrix(select(sp_te, -spam, -test)), label = sp_te$spam, nthread = 1)
+
+set.seed(1010)
+bst_fast <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.5, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+set.seed(1010)
+bst_slow <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+
+tibble(trees = c(10L, 25L, 50L, 100L, 150L, 200L)) |>
+  mutate(
+    lr_0.5_test_err = map_dbl(trees, \(m) round(mean((as.numeric(predict(bst_fast, dte, iterationrange = c(1, m))) > 0.5) != sp_te$spam), 4)),
+    lr_0.1_test_err = map_dbl(trees, \(m) round(mean((as.numeric(predict(bst_slow, dte, iterationrange = c(1, m))) > 0.5) != sp_te$spam), 4))
+  )
+```
+
+###
+
+Aggressive step size `0.5` reaches `0.0501` at `150` trees and then begins rebounding upward to `0.0514` at `200` trees, whereas shrunk step size `0.1` starts higher (`0.0853` at `10` trees) and descends steadily to `0.0482` (`4.82%`, just `74` misclassified emails out of `1,536`) at `200` trees! Scaling each tree's contribution by $\nu \le 0.1$ trades more trees $M$ for smoother generalization.
+
+### Exercise 6
+
+Test Friedman's *stochastic gradient boosting* (`subsample` $\eta < 1$) on that `200`-tree `max_depth = 3, learning_rate = 0.1` setup (`tree_method = "hist", nthread = 1`, `set.seed(1010)`): compare deterministic full-sample trees (`subsample = 1.0`) against `50%` row subsampling without replacement (`subsample = 0.5`). Replace the code in that chunk to report `subsample`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-6
+#| echo: false
+learnr2::question(
+  "Test Friedman's stochastic gradient boosting (subsample < 1) on that 200-tree max_depth = 3, learning_rate = 0.1 setup (tree_method = \"hist\", nthread = 1, set.seed(1010)): compare deterministic full-sample trees (subsample = 1.0) against 50% row subsampling without replacement (subsample = 0.5). Replace the code in that chunk to report subsample, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-6-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+sp_te <- filter(spam, test == 1)
+dtr <- xgb.DMatrix(as.matrix(select(sp_tr, -spam, -test)), label = sp_tr$spam, nthread = 1)
+dte <- xgb.DMatrix(as.matrix(select(sp_te, -spam, -test)), label = sp_te$spam, nthread = 1)
+
+map_dfr(c(1.0, 0.5), \(sub_rate) {
+  set.seed(1010)
+  bst_sub <- xgb.train(
+    params = list(
+      objective = "binary:logistic",
+      max_depth = 3,
+      learning_rate = 0.1,
+      subsample = sub_rate,
+      tree_method = "hist",
+      nthread = 1
+    ),
+    data = dtr,
+    nrounds = 200,
+    verbose = 0
+  )
+  tibble(
+    subsample = sub_rate,
+    train_error = round(mean((as.numeric(predict(bst_sub, dtr)) > 0.5) != sp_tr$spam), 4),
+    test_error = round(mean((as.numeric(predict(bst_sub, dte)) > 0.5) != sp_te$spam), 4)
+  )
+})
+```
+
+###
+
+Sampling just `50%` of training rows per tree matches full-sample test accuracy (`0.0488` vs `0.0482`, a one-email difference across `1,536` messages) while halving per-tree split-evaluation work and decorrelating successive gradient trees.
+
+### Exercise 7
+
+Audit how the `74` holdout errors of that `200`-tree shrunk model (`max_depth = 3, learning_rate = 0.1, subsample = 1.0, tree_method = "hist", nthread = 1`, `set.seed(1010)`) divide between false positives on legitimate mail (`"Email (0)"`) and false negatives on junk mail (`"Spam (1)"`) at a `0.5` probability threshold. Replace the code in that chunk to display `true_class`, `pred_spam`, `pred_email`, and class-specific `error_rate` rounded to `4` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-7
+#| echo: false
+learnr2::question(
+  "Audit how the 74 holdout errors of that 200-tree shrunk model (max_depth = 3, learning_rate = 0.1, subsample = 1.0, tree_method = \"hist\", nthread = 1, set.seed(1010)) divide between false positives on legitimate mail (\"Email (0)\") and false negatives on junk mail (\"Spam (1)\") at a 0.5 probability threshold. Replace the code in that chunk to display true_class, pred_spam, pred_email, and class-specific error_rate rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-7-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+sp_te <- filter(spam, test == 1)
+dtr <- xgb.DMatrix(as.matrix(select(sp_tr, -spam, -test)), label = sp_tr$spam, nthread = 1)
+dte <- xgb.DMatrix(as.matrix(select(sp_te, -spam, -test)), label = sp_te$spam, nthread = 1)
+
+set.seed(1010)
+bst <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+
+tibble(true_spam = sp_te$spam, pred_lbl = as.integer(as.numeric(predict(bst, dte)) > 0.5)) |>
+  summarize(
+    pred_spam = sum(pred_lbl == 1),
+    pred_email = sum(pred_lbl == 0),
+    error_rate = round(mean(pred_lbl != true_spam), 4),
+    .by = true_spam
+  ) |>
+  arrange(true_spam) |>
+  mutate(true_class = if_else(true_spam == 1, "Spam (1)", "Email (0)"), .before = 1) |>
+  select(-true_spam)
+```
+
+###
+
+At an equal-cost `0.5` cutoff, the ensemble commits `37` false positives across `941` legitimate emails (`0.0393`, or `3.93%`) and `37` false negatives across `595` spam messages (`0.0622`, or `6.22%`). Because losing `3.93%` of real workplace messages is unacceptable in practice, production filters raise the classification cutoff or upweight legitimate mail (`scale_pos_weight < 1`) to push the false-positive rate near zero.
+
+### Exercise 8
+
+Extract the top `10` predictors by fractional loss-reduction `Gain` from that `200`-tree shrunk model (`max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1`, `set.seed(1010)`) using `xgb.importance()`. Replace the code in that chunk to display `Feature`, `Gain`, `Cover`, and `Frequency` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-8
+#| echo: false
+learnr2::question(
+  "Extract the top 10 predictors by fractional loss-reduction Gain from that 200-tree shrunk model (max_depth = 3, learning_rate = 0.1, tree_method = \"hist\", nthread = 1, set.seed(1010)) using xgb.importance(). Replace the code in that chunk to display Feature, Gain, Cover, and Frequency rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-8-answer
+#| echo: true
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+dtr <- xgb.DMatrix(as.matrix(select(sp_tr, -spam, -test)), label = sp_tr$spam, nthread = 1)
+
+set.seed(1010)
+bst <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+
+xgb.importance(model = bst) |>
+  as_tibble() |>
+  slice_head(n = 10) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+```
+
+###
+
+Six features account for nearly two-thirds (`65.2%`) of total deviance reduction across the `200` trees: `charDollar` (`0.189`), `charExclamation` (`0.155`), `remove` (`0.104`), `hp` (`0.085`), `george` (`0.062`), and `free` (`0.058`) — matching the top of Chapter 10's variable-importance spectrum.
+
+### Exercise 9
+
+Describe what this variable-importance table shows and how shrinkage affected test error across `200` trees.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-9
+#| echo: false
+learnr2::question(
+  "Describe what this variable-importance table shows and how shrinkage affected test error across 200 trees.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The importance table ranks the top ten spam predictors by fractional loss-reduction `Gain`, led by dollar signs (`charDollar` at `0.189`), exclamation marks (`charExclamation` at `0.155`), `remove` (`0.104`), `hp` (`0.085`), `george` (`0.062`), and `free` (`0.058`). Shrinking the learning rate from `0.5` to `0.1` slowed initial fitting at `10` trees (`8.53%` vs `6.77%`) but prevented late overfitting and reached a lower `4.82%` test error at `200` trees.
+
+###
+
+Importance scores tell us *which* variables drive splits, yet they do not show the *direction* or shape of each predictor's effect. Friedman's *partial dependence* function $\bar{f}_S(x_S) = \frac{1}{N}\sum_{i=1}^N f(x_S, x_{i,C})$ averages log-odds predictions (`outputmargin = TRUE`) across the empirical distribution of all other features $X_C$.
+
+### Exercise 10
+
+Compute one-dimensional partial dependence curves on the log-odds margin (`predict(bst, ..., outputmargin = TRUE)`) for `charExclamation`, `remove`, `hp`, and `george` from that `200`-tree shrunk model (`tree_method = "hist", nthread = 1`, `set.seed(1010)`), evaluating each across `25` evenly spaced grid values between `0` and its `95`th training percentile while holding the remaining `56` columns at their observed training rows (`500` randomly subsampled training rows under `set.seed(1010)` for fast evaluation). Make a rough four-panel line plot faceted by feature with `scales = "free_x"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10
+#| echo: false
+learnr2::question(
+  "Compute one-dimensional partial dependence curves on the log-odds margin (predict(bst, ..., outputmargin = TRUE)) for charExclamation, remove, hp, and george across 25 grid values from 0 to each feature's 95th training percentile (averaging over 500 randomly subsampled training rows under set.seed(1010)), and make a rough four-panel line plot faceted by feature with scales = \"free_x\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10-answer
+#| echo: true
+#| fig-alt: "Four-panel partial dependence line plot of boosted log-odds of spam across token percentages for charExclamation, george, hp, and remove. Log-odds climb sharply as charExclamation and remove move above 0%, and drop steeply negative as george or hp become positive."
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+X_tr <- as.matrix(select(sp_tr, -spam, -test))
+dtr <- xgb.DMatrix(X_tr, label = sp_tr$spam, nthread = 1)
+
+set.seed(1010)
+bst <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+sub_X <- X_tr[sample(nrow(X_tr), 500), ]
+
+pdp_df <- map_dfr(c("charExclamation", "remove", "hp", "george"), \(v) {
+  grid_vals <- seq(0, quantile(X_tr[, v], 0.95), length.out = 25)
+  map_dfr(grid_vals, \(g) {
+    tmp <- sub_X
+    tmp[, v] <- g
+    tibble(feature = v, value = g, log_odds = mean(predict(bst, xgb.DMatrix(tmp, nthread = 1), outputmargin = TRUE)))
+  })
+})
+
+ggplot(pdp_df, aes(x = value, y = log_odds)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey55") +
+  geom_line() +
+  facet_wrap(~ feature, scales = "free_x")
+```
+
+###
+
+Notice the strongly nonlinear, saturating step shapes: the jump from `0%` to just `0.2%` of `remove` or `charExclamation` drives spam log-odds sharply upward before leveling off, whereas even a tiny nonzero trace of `hp` or `george` plunges spam log-odds by more than `2.5` units!
+
+### Exercise 11
+
+Polish that four-panel partial dependence graphic into a publication-ready figure. Center each panel's partial dependence curve at mean zero (`log_odds - mean(log_odds)` within each feature, matching Chapter 10's convention), label facets `"Exclamation Mark '!'"`, `"Word 'remove'"`, `"Workplace Token 'hp'"`, and `"Recipient Name 'george'"`, format horizontal ticks with `"%"` (`label_number(suffix = "%")`), apply `theme_minimal()`, and add a title, a takeaway subtitle on threshold saturation, clear axis labels, and a source caption noting the `500`-email evaluation sample. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-11
+#| echo: false
+learnr2::question(
+  "Polish that four-panel partial dependence graphic into a publication-ready figure. Center each panel's partial dependence curve at mean zero, label facets \"Exclamation Mark '!'\", \"Word 'remove'\", \"Workplace Token 'hp'\", and \"Recipient Name 'george'\", format horizontal ticks with \"%\" (label_number(suffix = \"%\")), apply theme_minimal(), and add a title, a takeaway subtitle on threshold saturation, clear axis labels, and a source caption noting the 500-email evaluation sample. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-11-answer
+#| echo: true
+#| fig-alt: "Four-panel centered partial dependence plot of boosted spam log-odds against token share (%) for Exclamation Mark '!', Word 'remove', Workplace Token 'hp', and Recipient Name 'george'. Any nonzero presence of '!' or 'remove' rapidly lifts spam log-odds before saturating, while nonzero 'hp' or 'george' sharply depresses spam log-odds."
+spam <- read_csv("data/spam.csv", show_col_types = FALSE)
+sp_tr <- filter(spam, test == 0)
+X_tr <- as.matrix(select(sp_tr, -spam, -test))
+dtr <- xgb.DMatrix(X_tr, label = sp_tr$spam, nthread = 1)
+
+set.seed(1010)
+bst <- xgb.train(
+  list(objective = "binary:logistic", max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1),
+  dtr,
+  nrounds = 200,
+  verbose = 0
+)
+sub_X <- X_tr[sample(nrow(X_tr), 500), ]
+
+feat_labels <- c(
+  charExclamation = "Exclamation Mark '!'",
+  remove = "Word 'remove'",
+  hp = "Workplace Token 'hp'",
+  george = "Recipient Name 'george'"
+)
+
+map_dfr(names(feat_labels), \(v) {
+  grid_vals <- seq(0, max(quantile(X_tr[, v], 0.95), 0.5), length.out = 25)
+  map_dfr(grid_vals, \(g) {
+    tmp <- sub_X
+    tmp[, v] <- g
+    tibble(feature = feat_labels[[v]], value = g, log_odds = mean(predict(bst, xgb.DMatrix(tmp, nthread = 1), outputmargin = TRUE)))
+  })
+}) |>
+  mutate(
+    feature = factor(feature, levels = unname(feat_labels)),
+    centered_log_odds = log_odds - mean(log_odds),
+    .by = feature
+  ) |>
+  ggplot(aes(x = value, y = centered_log_odds)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey55") +
+  geom_line(color = "#1f5a8a", linewidth = 1) +
+  facet_wrap(~ feature, scales = "free_x") +
+  scale_x_continuous(labels = label_number(suffix = "%")) +
+  theme_minimal() +
+  labs(
+    title = "Partial Dependence of Spam Log-Odds on Four Key Email Tokens",
+    subtitle = "Presence vs absence drives most of the signal: small nonzero rates of '!' and 'remove'\nlift spam log-odds sharply before saturating, while 'hp' and 'george' suppress them",
+    x = "Token Frequency in Message",
+    y = "Centered Partial Dependence (Log-Odds)",
+    caption = "Source: 200-tree shrunk gradient boosting fit on HP Spambase training set (n = 3,065, evaluated on 500 sampled rows)"
+  )
+```
+
+###
+
+Notice why linear logistic regression trails boosted trees and additive splines on `spam.csv`: a linear term $\beta_j x_j$ assumes going from `1%` to `2%` of `remove` has the same log-odds jump as going from `0%` to `1%`, whereas the partial dependence plateaus right after `0.2%`.
+
+### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The four-panel line plot shows centered partial dependence of predicted spam log-odds across token frequency percentages for exclamation marks, `remove`, `hp`, and `george` from the `200`-tree boosted model. Spam log-odds jump steeply as soon as exclamation marks or `remove` move above `0%` and then flatten out, while small positive percentages of `hp` or `george` push spam log-odds steeply downward before leveling off.
+
+###
+
+Partial dependence summarizes average marginal effects after integrating over all other features, complementing tree interaction depth (`max_depth = 3`) so black-box boosted ensembles remain interpretable on tabular benchmarks.
+
+## Summary
+
+This tutorial covered Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how forward stagewise additive modeling, exponential and binomial-deviance losses under label noise, tree interaction depth, learning-rate shrinkage, and stochastic subsampling combine weak trees into strong predictors across a `10`-dimensional nested sphere benchmark and `4,601` Hewlett-Packard emails.
+
+For foundational derivations of statistical boosting and gradient boosted machines, read Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Additive Logistic Regression: A Statistical View of Boosting*](https://doi.org/10.1214/aos/1016218223) in the *Annals of Statistics* and Jerome Friedman's [*Greedy Function Approximation: A Gradient Boosting Machine*](https://doi.org/10.1214/aos/1013203451), along with the [**xgboost** R package documentation](https://xgboost.readthedocs.io/en/stable/R-package/).
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/boosting-additive-trees/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs a `120`-stump AdaBoost trajectory cutting `10`-dimensional sphere test error from `47.2%` to `17.4%` (and binomial-deviance stumps cutting `10%`-noisy sphere test error to `13.9%`) with a `200`-tree shrunk **xgboost** classifier reaching `4.82%` test error on Hewlett-Packard's `1,536`-email holdout set.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/boosting-additive-trees/`.
+
+###
+
+Tree depth controls the highest interaction order an additive ensemble can express, while learning-rate shrinkage and row subsampling regularize stagewise greedy steps so correlated splits share predictive credit smoothly.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "boosting-additive-trees")
+```

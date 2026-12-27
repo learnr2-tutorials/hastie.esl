@@ -1,0 +1,1 @@
+srbct.rds: Pediatric Small Round Blue-Cell Tumor (SRBCT) cDNA microarray dataset (Khan et al., 2001, Nature Medicine) with 63 training tumors and 20 SRBCT test tumors across 2,308 genes and 4 tumor classes (BL, EWS, NB, RMS; excluding the 5 non-SRBCT NA test controls) from https://hastie.su.domains/ElemStatLearn/datasets/khan.xtrain, khan.ytrain, khan.xtest, and khan.ytest.

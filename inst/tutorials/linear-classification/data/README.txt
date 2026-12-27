@@ -1,0 +1,2 @@
+vowel.csv: Deterding speaker-independent British English 11-vowel recognition dataset combining vowel.train (528 observations) and vowel.test (462 observations) with 10 LPC log-area-ratio features from https://hastie.su.domains/ElemStatLearn/datasets/.
+saheart.csv: Retrospective case-control sample of 462 males in the Western Cape, South Africa (Rousseauw et al., 1983) with 9 coronary risk measurements and chd indicator from https://hastie.su.domains/ElemStatLearn/datasets/SAheart.data.

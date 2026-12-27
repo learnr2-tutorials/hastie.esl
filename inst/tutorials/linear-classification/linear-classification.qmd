@@ -1,0 +1,1155 @@
+---
+title: "Linear Methods for Classification"
+subtitle: "Indicator masking, reduced-rank discriminant subspaces, and L1-penalized logistic regression on spoken vowels and coronary heart disease."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 4
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(MASS)
+library(tidyverse)
+library(glmnet)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 4: Linear Methods for Classification from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how linear decision boundaries partition input space through indicator matrix regression, linear and quadratic discriminant analysis, reduced-rank Fisher subspaces, and $L_1$-regularized logistic regression across `990` spoken vowel utterances and `462` coronary risk profiles. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `linear-classification`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Linear Methods for Classification"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named linear-classification. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Linear Methods for Classification\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A classifier is called *linear* whenever the pairwise boundary separating class $k$ from class $\ell$ is an affine hyperplane $\{x : \beta_0 + \beta^\top x = 0\}$. Linear boundaries arise whenever discriminant scores $\delta_k(x)$ or a monotone transform of posterior probabilities $\Pr(G = k \mid X = x)$, such as the log-odds, are linear functions of $x$.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[MASS](https://cran.r-project.org/package=MASS)**, **[tidyverse](https://www.tidyverse.org/)**, **[glmnet](https://glmnet.stanford.edu/)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)** in that exact order, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads MASS, tidyverse, glmnet, broom, and scales in that exact order, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(MASS)
+library(tidyverse)
+library(glmnet)
+library(broom)
+library(scales)
+```
+
+###
+
+Loading **MASS** before **tidyverse** ensures that **[dplyr](https://dplyr.tidyverse.org/)** owns `select()` rather than having **MASS**'s ridge-regression `select()` mask it. In modern R workflows, **MASS** supplies classical Gaussian discriminant engines while **[discrim](https://discrim.tidymodels.org/)** wraps them inside **[tidymodels](https://www.tidymodels.org/)**.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `linear-classification` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the linear-classification repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+linear-classification $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Expanding an input vector $X_1, \dots, X_p$ with squares and cross-products $X_j X_k$ adds $p(p + 1) / 2$ quadratic features. Hyperplanes fitted in that enlarged feature space project back to curved quadratic boundaries in the original coordinates, previewing basis expansions and kernel methods in later chapters.
+
+## Discriminant analysis of spoken vowels
+
+Speech researcher David Deterding recorded `11` steady-state British English vowels spoken by `90` men and women, summarized into `10` vocal-tract predictors across `528` training utterances and `462` held-out utterances from unseen speakers. This section shows why linear regression on class indicators suffers from *masking* across `11` classes and how reduced-rank discriminant subspaces improve generalization to new voices.
+
+### Exercise 1
+
+Download `vowel.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/linear-classification/data/vowel.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-1
+#| echo: false
+learnr2::question(
+  "Download vowel.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/linear-classification/data/vowel.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+linear-classification $ ls data
+vowel.csv
+```
+
+###
+
+Each speaker pronounced `11` monosyllabic words (`hid`, `hId`, `hEd`, `hAd`, `hYd`, `had`, `hOd`, `hod`, `hUd`, `hud`, and `hed`) that isolate British English vowels between an initial `h` and trailing `d`. Digitized waveforms were converted via linear predictive coding into `10` log-area-ratio parameters (`x1` through `x10`) representing vocal-tract cross-sections.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/vowel.csv` without column-type messages and displays its structure with `glimpse()` (`12` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/vowel.csv without column-type messages and displays its structure with glimpse() (12 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-2-answer
+#| echo: true
+read_csv("data/vowel.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Column `set` labels `"train"` versus `"test"` speakers, `y` stores integer vowel labels `1` through `11`, and `x1` through `x10` hold continuous acoustic features. Notice `y` cycles cleanly from `1` to `11` row after row because every speaker recorded one token of each vowel in sequence.
+
+### Exercise 3
+
+Verify that both splits are balanced across all `11` vowel classes. Replace the code in that chunk to count utterances per `(set, y)` pair and summarize `n_rows`, `n_classes`, `min_per_class`, and `max_per_class` grouped by `set`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-3
+#| echo: false
+learnr2::question(
+  "Verify that both splits are balanced across all 11 vowel classes. Replace the code in that chunk to count utterances per (set, y) pair and summarize n_rows, n_classes, min_per_class, and max_per_class grouped by set. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-3-answer
+#| echo: true
+read_csv("data/vowel.csv", show_col_types = FALSE) |>
+  count(set, y) |>
+  summarize(
+    n_rows = sum(n),
+    n_classes = n_distinct(y),
+    min_per_class = min(n),
+    max_per_class = max(n),
+    .by = set
+  )
+```
+
+###
+
+Every vowel appears exactly `48` times in `"train"` (`48` speakers $\times$ `11` vowels $= 528$) and `42` times in `"test"` (`42` new speakers $\times$ `11` vowels $= 462$), giving equal class priors $\hat{\pi}_k = 1 / 11$. Because the `42` test speakers never appear in training, test error reflects true speaker-independent generalization rather than memorizing individual vocal tracts.
+
+### Exercise 4
+
+Code the `11` vowel classes on `"train"` as an `N`-by-`11` binary indicator matrix `Y` (`1` for the true class, `0` otherwise) and fit multi-response ordinary least squares on `x1` through `x10` using **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)**. Replace the code in that chunk to summarize the fitted indicator matrices on `"train"` and `"test"` with `split`, `min_fit`, `max_fit`, `neg_share` (fraction of entries below `0`), `min_row_sum`, and `max_row_sum`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-4
+#| echo: false
+learnr2::question(
+  "Code the 11 vowel classes on \"train\" as an N-by-11 binary indicator matrix Y (1 for the true class, 0 otherwise) and fit multi-response ordinary least squares on x1 through x10 using stats. Replace the code in that chunk to summarize the fitted indicator matrices on \"train\" and \"test\" with split, min_fit, max_fit, neg_share (fraction of entries below 0), min_row_sum, and max_row_sum, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-4-answer
+#| echo: true
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+Y_tr <- model.matrix(~ factor(y) - 1, data = tr)
+lm_fit <- lm(Y_tr ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+
+list(train = predict(lm_fit, tr), test = predict(lm_fit, te)) |>
+  imap_dfr(\(mat, split) tibble(
+    split = split,
+    min_fit = round(min(mat), 3),
+    max_fit = round(max(mat), 3),
+    neg_share = round(mean(mat < 0), 3),
+    min_row_sum = round(min(rowSums(mat)), 3),
+    max_row_sum = round(max(rowSums(mat)), 3)
+  ))
+```
+
+###
+
+Including an intercept forces the `11` fitted values $\hat{f}_k(x)$ to sum to `1` at every point (`min_row_sum = 1`, `max_row_sum = 1`), yet `24.0%` of training entries and `22.7%` of test entries are negative, dipping to `-0.439`! Rigid linear planes approximate $\mathrm{E}(Y_k \mid X = x) = \Pr(G = k \mid X = x)$ poorly across `11` overlapping classes.
+
+### Exercise 5
+
+Check how indicator regression distorts class predictions compared to linear discriminant analysis (`lda()`). Replace the code in that chunk to return an `11`-row table for the `"test"` set showing `vowel_class` (`1` to `11`), `true_test` (`42` per class), `lm_pred` (count assigned by largest fitted indicator column), and `lda_pred` (count assigned by `lda()`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-5
+#| echo: false
+learnr2::question(
+  "Check how indicator regression distorts class predictions compared to linear discriminant analysis (lda()). Replace the code in that chunk to return an 11-row table for the \"test\" set showing vowel_class (1 to 11), true_test (42 per class), lm_pred (count assigned by largest fitted indicator column), and lda_pred (count assigned by lda()). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-5-answer
+#| echo: true
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+Y_tr <- model.matrix(~ factor(y) - 1, data = tr)
+lm_fit <- lm(Y_tr ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+lda_fit <- lda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+
+pred_lm <- max.col(predict(lm_fit, te), ties.method = "first")
+pred_lda <- as.integer(as.character(predict(lda_fit, te)$class))
+
+tibble(
+  vowel_class = 1:11,
+  true_test = as.integer(table(factor(te$y, levels = 1:11))),
+  lm_pred = as.integer(table(factor(pred_lm, levels = 1:11))),
+  lda_pred = as.integer(table(factor(pred_lda, levels = 1:11)))
+) |>
+  print(n = 11)
+```
+
+###
+
+Indicator regression predicts vowel `11` only `1` time and vowel `7` only `5` times out of `462` test utterances while dumping `94` predictions each into boundary classes `1` and `10`! When $K \ge 3$ classes sit between outer neighbors in feature space, linear regression planes for interior classes stay flat and get *masked*, whereas LDA predicts every vowel between `24` and `75` times.
+
+### Exercise 6
+
+Compare overall training and held-out test misclassification rates across three classifiers fitted on `"train"`: `"Indicator Regression (LM)"`, `"Linear Discriminant Analysis (LDA)"`, and `"Quadratic Discriminant Analysis (QDA)"`. Replace the code in that chunk to display `method`, `train_error`, and `test_error` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-6
+#| echo: false
+learnr2::question(
+  "Compare overall training and held-out test misclassification rates across three classifiers fitted on \"train\": \"Indicator Regression (LM)\", \"Linear Discriminant Analysis (LDA)\", and \"Quadratic Discriminant Analysis (QDA)\". Replace the code in that chunk to display method, train_error, and test_error rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-6-answer
+#| echo: true
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+Y_tr <- model.matrix(~ factor(y) - 1, data = tr)
+lm_fit <- lm(Y_tr ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+lda_fit <- lda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+qda_fit <- qda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+
+tibble(
+  method = c(
+    "Indicator Regression (LM)",
+    "Linear Discriminant Analysis (LDA)",
+    "Quadratic Discriminant Analysis (QDA)"
+  ),
+  train_error = round(c(
+    mean(max.col(predict(lm_fit, tr), ties.method = "first") != tr$y),
+    mean(predict(lda_fit, tr)$class != tr$y),
+    mean(predict(qda_fit, tr)$class != tr$y)
+  ), 3),
+  test_error = round(c(
+    mean(max.col(predict(lm_fit, te), ties.method = "first") != te$y),
+    mean(predict(lda_fit, te)$class != te$y),
+    mean(predict(qda_fit, te)$class != te$y)
+  ), 3)
+)
+```
+
+###
+
+Eliminating masking cuts test misclassification by `11.1` percentage points from `0.667` under indicator regression to `0.556` under LDA, which shares one pooled $10 \times 10$ within-class covariance matrix $\hat{\Sigma}$ so quadratic terms cancel in $\delta_k(x) = x^\top \hat{\Sigma}^{-1}\hat{\mu}_k - \frac{1}{2}\hat{\mu}_k^\top \hat{\Sigma}^{-1}\hat{\mu}_k + \log \hat{\pi}_k$. Estimating `11` separate covariance matrices $\hat{\Sigma}_k$ in QDA (`660` effective discriminant parameters versus `110` in LDA) drives training error to `0.011` while trimming test error slightly to `0.528`.
+
+### Exercise 7
+
+Describe what this model comparison table shows.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-7
+#| echo: false
+learnr2::question(
+  "Describe what this model comparison table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The three-row table compares training and test vowel misclassification rates across indicator linear regression, LDA, and QDA. Indicator regression has the highest errors on both splits (`0.477` train, `0.667` test) due to class masking, LDA lowers errors to `0.316` train and `0.556` test, and QDA nearly memorizes the training speakers (`0.011`) while reaching `0.528` on unseen test speakers.
+
+###
+
+Friedman's *regularized discriminant analysis* (`1989`) bridges LDA and QDA continuously via $\hat{\Sigma}_k(\alpha) = \alpha \hat{\Sigma}_k + (1 - \alpha)\hat{\Sigma}$, shrinking noisy per-class covariances toward the pooled matrix just as ridge regression shrinks noisy slopes.
+
+### Exercise 8
+
+Project LDA onto nested low-dimensional canonical subspaces (`dimen = 1` through `10`). Replace the code in that chunk to build a `10`-row table with `dimension`, `between_var_share` ($s_d^2 / \sum_{\ell=1}^{10} s_\ell^2$ from `lda_fit$svd`), `cum_var_share`, `train_error`, and `test_error`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-8
+#| echo: false
+learnr2::question(
+  "Project LDA onto nested low-dimensional canonical subspaces (dimen = 1 through 10). Replace the code in that chunk to build a 10-row table with dimension, between_var_share (s_d^2 / sum(s^2) from lda_fit$svd), cum_var_share, train_error, and test_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-8-answer
+#| echo: true
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+lda_fit <- lda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+var_share <- lda_fit$svd^2 / sum(lda_fit$svd^2)
+
+map_dfr(1:10, \(d) tibble(
+  dimension = d,
+  between_var_share = round(var_share[d], 3),
+  cum_var_share = round(sum(var_share[1:d]), 3),
+  train_error = round(mean(predict(lda_fit, tr, dimen = d)$class != tr$y), 3),
+  test_error = round(mean(predict(lda_fit, te, dimen = d)$class != te$y), 3)
+)) |>
+  print(n = 10)
+```
+
+###
+
+Fisher's canonical coordinates maximize the Rayleigh quotient $a^\top B a / (a^\top W a)$ of between-class centroid variance to pooled within-class variance, concentrating `91.3%` (`0.562` + `0.352`) of total centroid separation into the first `2` dimensions alone! Classifying strictly inside that `2`-dimensional plane drops unseen-speaker `test_error` to `0.491`, beating both full `10`-dimensional LDA (`0.556`) and `660`-parameter QDA (`0.528`).
+
+### Exercise 9
+
+Make a rough line-and-point plot of vowel misclassification rate (vertical) against canonical subspace dimension `1` through `10` (horizontal), colored by split (`"Train"` vs `"Test"`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-9
+#| echo: false
+learnr2::question(
+  "Make a rough line-and-point plot of vowel misclassification rate (vertical) against canonical subspace dimension 1 through 10 (horizontal), colored by split (\"Train\" vs \"Test\"). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-9-answer
+#| echo: true
+#| fig-alt: "Line-and-point chart of vowel misclassification rate across canonical discriminant dimensions 1 to 10 for Test and Train splits. Test error drops sharply from 0.699 at dimension 1 to a minimum of 0.491 at dimension 2 before climbing back to 0.556, while Train error declines until dimension 6 (0.301) and levels off near 0.316."
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+lda_fit <- lda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+
+map_dfr(1:10, \(d) tibble(
+  dimension = d,
+  Train = mean(predict(lda_fit, tr, dimen = d)$class != tr$y),
+  Test = mean(predict(lda_fit, te, dimen = d)$class != te$y)
+)) |>
+  pivot_longer(-dimension, names_to = "split", values_to = "error_rate") |>
+  ggplot(aes(x = dimension, y = error_rate, color = split)) +
+  geom_line() +
+  geom_point()
+```
+
+###
+
+Adding dimensions `3` through `6` trims training error from `0.350` down to `0.301`, yet test error rises steadily from `0.491` at dimension `2` to `0.554` at dimension `6`. Trailing discriminant directions capture tiny fractions of between-class separation (`< 1.2%` each from dimension `5` onward) dominated by speaker-specific noise.
+
+### Exercise 10
+
+Polish that reduced-rank LDA curve into a publication-ready **[ggplot2](https://ggplot2.tidyverse.org/)** figure. Show integer breaks `1` through `10` on the horizontal axis, format error rates as percentages (`label_percent(accuracy = 1)`), add a vertical dashed grey line at dimension `2`, label the legend groups `"Test Speakers (n = 462)"` and `"Training Speakers (n = 528)"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `49.1%` two-dimensional test error versus `55.6%` in full `10`-dimensional LDA and `52.8%` in QDA, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-10
+#| echo: false
+learnr2::question(
+  "Polish that reduced-rank LDA curve into a publication-ready ggplot2 figure. Show integer breaks 1 through 10 on the horizontal axis, format error rates as percentages (label_percent(accuracy = 1)), add a vertical dashed grey line at dimension 2, label the legend groups \"Test Speakers (n = 462)\" and \"Training Speakers (n = 528)\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 49.1% two-dimensional test error versus 55.6% in full 10-dimensional LDA and 52.8% in QDA, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-10-answer
+#| echo: true
+#| fig-alt: "Line-and-point chart of vowel misclassification rate (%) across 1 to 10 canonical discriminant coordinates for 462 test utterances and 528 training utterances, with a dashed vertical line at dimension 2. Test error bottoms out at 49.1% at 2 canonical variates before rising to 55.6% at dimension 10, while training error falls from 61.2% at dimension 1 to 30.1% at dimension 6."
+vowel <- read_csv("data/vowel.csv", show_col_types = FALSE)
+tr <- filter(vowel, set == "train")
+te <- filter(vowel, set == "test")
+lda_fit <- lda(y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10, data = tr)
+
+map_dfr(1:10, \(d) tibble(
+  dimension = d,
+  `Training Speakers (n = 528)` = mean(predict(lda_fit, tr, dimen = d)$class != tr$y),
+  `Test Speakers (n = 462)` = mean(predict(lda_fit, te, dimen = d)$class != te$y)
+)) |>
+  pivot_longer(-dimension, names_to = "split", values_to = "error_rate") |>
+  ggplot(aes(x = dimension, y = error_rate, color = split)) +
+  geom_vline(xintercept = 2, linetype = "dashed", color = "grey45") +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.4) +
+  scale_x_continuous(breaks = 1:10) +
+  scale_y_continuous(labels = label_percent(accuracy = 1)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Reduced-Rank LDA Error Across Discriminant Subspace Dimensions",
+    subtitle = "Projecting onto 2 canonical variates cuts unseen-speaker test error to 49.1%,\nbeating full 10-dimensional LDA (55.6%) and 660-parameter QDA (52.8%)",
+    x = "Number of Canonical Discriminant Coordinates (d)",
+    y = "Vowel Misclassification Rate",
+    color = NULL,
+    caption = "Source: Deterding British English 11-vowel benchmark (528 train, 462 test utterances)"
+  )
+```
+
+###
+
+Restricting nearest-centroid classification to an $L$-dimensional canonical subspace is equivalent to maximum-likelihood Gaussian classification under the rank constraint that all $K$ class means lie inside an $L$-dimensional affine plane of $\mathbb{R}^p$.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line chart tracks training and held-out test vowel misclassification percentages across one to ten canonical discriminant coordinates. Training error drops from `61.2%` at one coordinate to `30.1%` at six coordinates and stays near `31.6%`, whereas unseen-speaker test error reaches its minimum of `49.1%` at two canonical coordinates (marked by the dashed line) before climbing back to `55.6%` across all ten dimensions.
+
+###
+
+Linguists have long mapped vowels on a two-dimensional chart of first and second acoustic formants (tongue height and frontness), matching the two dominant canonical coordinates uncovered empirically by reduced-rank LDA.
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add vowel discriminant subspace analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: discriminant-analysis-of-spoken-vowels-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add vowel discriminant subspace analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+linear-classification $ git log --oneline -3
+a1b2c3d Add vowel discriminant subspace analysis
+e4f5g6h Initial setup
+```
+
+###
+
+Whereas LDA models full Gaussian class densities $f_k(x)$ and derives linear log-odds via Bayes' theorem, *logistic regression* leaves the marginal distribution $\Pr(X)$ completely unspecified and estimates linear log-odds directly by conditional maximum likelihood.
+
+## Logistic regression for coronary heart disease
+
+Epidemiologists in the Coronary Risk-Factor Study surveyed `462` white men aged `15` to `64` across rural Western Cape communities in South Africa, recording nine cardiovascular risk factors alongside myocardial infarction status (`chd`). This section fits logistic regression by conditional likelihood, diagnoses why `obesity` and `sbp` behave counterintuitively in multivariable fits, and computes $L_1$-penalized coefficient paths.
+
+### Exercise 1
+
+Download `saheart.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/linear-classification/data/saheart.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-1
+#| echo: false
+learnr2::question(
+  "Download saheart.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/linear-classification/data/saheart.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+linear-classification $ ls data
+saheart.csv  vowel.csv
+```
+
+###
+
+Rossouw et al. (`1983`) drew `160` myocardial infarction cases (`34.6%`) and a sample of `302` controls from a high-risk rural population whose overall myocardial infarction prevalence was `5.1%`. Under retrospective case-control sampling, logistic slope parameters $\beta$ remain consistent for population log-odds ratios while only the intercept $\beta_0$ shifts by the log sampling fraction.
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/saheart.csv` without column-type messages and displays its structure with `glimpse()` (`10` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/saheart.csv without column-type messages and displays its structure with glimpse() (10 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-2-answer
+#| echo: true
+read_csv("data/saheart.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Eight inputs are continuous — systolic blood pressure `sbp` (mmHg), lifetime cumulative `tobacco` (kg), low-density lipoprotein cholesterol `ldl` (mmol/L), body-fat index `adiposity`, `typea` coronary-prone behavior score, body mass index `obesity` ($\text{kg/m}^2$), current `alcohol` intake, and `age` (years) — accompanied by character `famhist` (`"Present"` vs `"Absent"`) and binary `chd` (`1` vs `0`).
+
+### Exercise 3
+
+Compare unadjusted group averages between `"CHD Case"` (`chd == 1`) and `"Control"` (`chd == 0`). Replace the code in that chunk to summarize `n`, `famhist_share` (fraction with `famhist == "Present"`, rounded to `3` decimal places), mean `sbp` rounded to the nearest integer, and means of `age`, `tobacco`, `ldl`, `adiposity`, and `obesity` rounded to `1` decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-3
+#| echo: false
+learnr2::question(
+  "Compare unadjusted group averages between \"CHD Case\" (chd == 1) and \"Control\" (chd == 0). Replace the code in that chunk to summarize n, famhist_share (fraction with famhist == \"Present\", rounded to 3 decimal places), mean sbp rounded to the nearest integer, and means of age, tobacco, ldl, adiposity, and obesity rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-3-answer
+#| echo: true
+read_csv("data/saheart.csv", show_col_types = FALSE) |>
+  mutate(group = if_else(chd == 1, "CHD Case", "Control")) |>
+  summarize(
+    n = n(),
+    famhist_share = round(mean(famhist == "Present"), 3),
+    sbp = round(mean(sbp)),
+    across(c(age, tobacco, ldl, adiposity, obesity), ~ round(mean(.x), 1)),
+    .by = group
+  )
+```
+
+###
+
+Every single risk factor is higher on average among the `160` CHD cases than among the `302` controls: cases are older (`50.3` vs `38.8` years), smoke more than twice as much (`5.5` vs `2.6` kg), carry nearly double the family-history rate (`0.600` vs `0.318`), and show higher `sbp` (`144` vs `135` mmHg), `adiposity` (`28.1` vs `24.0`), and `obesity` (`26.6` vs `25.7`).
+
+### Exercise 4
+
+Fit the full nine-predictor logistic regression `chd ~ .` using `glm(..., family = binomial)` and display `term`, `estimate` (`3` decimals), `std.error` (`3` decimals), Wald `statistic` (`2` decimals), and `p.value` (`3` decimals) via `tidy()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-4
+#| echo: false
+learnr2::question(
+  "Fit the full nine-predictor logistic regression chd ~ . using glm(..., family = binomial) and display term, estimate (3 decimals), std.error (3 decimals), Wald statistic (2 decimals), and p.value (3 decimals) via tidy(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-4-answer
+#| echo: true
+read_csv("data/saheart.csv", show_col_types = FALSE) |>
+  glm(chd ~ ., data = _, family = binomial) |>
+  tidy() |>
+  mutate(
+    across(c(estimate, std.error, p.value), ~ round(.x, 3)),
+    statistic = round(statistic, 2)
+  )
+```
+
+###
+
+Maximizing the binomial log-likelihood via iteratively reweighted least squares (`IRLS`, with working weights $w_i = \hat{p}_i(1 - \hat{p}_i)$) identifies five significant positive risk factors with $|Z| > 2$: `famhistPresent` ($Z = 4.06$), `age` ($Z = 3.73$), `typea` ($Z = 3.21$), `tobacco` ($Z = 2.98$), and `ldl` ($Z = 2.92$). Yet `sbp` drops to nonsignificance ($Z = 1.14$, $p = 0.256$) and `obesity` flips to a *negative* coefficient ($\hat{\beta} = -0.063$, $Z = -1.42$)!
+
+### Exercise 5
+
+Diagnose why `obesity` flips negative and `sbp` flattens in the multivariable fit. Replace the code in that chunk to compare single-predictor bivariate logistic slopes and Wald $Z$-scores (`biv_est`, `biv_z`) against full-model estimates (`full_est`, `full_z`) across the `8` numeric predictors, alongside each variable's Pearson correlation with `adiposity` (`cor_adiposity`) and `age` (`cor_age`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-5
+#| echo: false
+learnr2::question(
+  "Diagnose why obesity flips negative and sbp flattens in the multivariable fit. Replace the code in that chunk to compare single-predictor bivariate logistic slopes and Wald Z-scores (biv_est, biv_z) against full-model estimates (full_est, full_z) across the 8 numeric predictors, alongside each variable's Pearson correlation with adiposity (cor_adiposity) and age (cor_age). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-5-answer
+#| echo: true
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+full_tbl <- tidy(glm(chd ~ ., data = sa, family = binomial))
+vars <- c("age", "tobacco", "ldl", "adiposity", "sbp", "typea", "obesity", "alcohol")
+
+map_dfr(vars, \(v) {
+  biv <- tidy(glm(reformulate(v, "chd"), data = sa, family = binomial)) |>
+    filter(term == v)
+  fl <- filter(full_tbl, term == v)
+  tibble(
+    predictor = v,
+    biv_est = round(biv$estimate, 3),
+    biv_z = round(biv$statistic, 2),
+    full_est = round(fl$estimate, 3),
+    full_z = round(fl$statistic, 2),
+    cor_adiposity = round(cor(sa[[v]], sa$adiposity), 3),
+    cor_age = round(cor(sa[[v]], sa$age), 3)
+  )
+})
+```
+
+###
+
+Evaluated one variable at a time, both `sbp` ($\hat{\beta} = 0.020$, $Z = 4.01$) and `obesity` ($\hat{\beta} = 0.049$, $Z = 2.13$) have significant positive associations with heart disease! Multivariable collinearity (`obesity` correlates at $r = 0.717$ with `adiposity`, while `adiposity` and `sbp` correlate at $r = 0.626$ and $r = 0.389$ with `age`) and retrospective post-infarction weight and blood-pressure interventions explain why both fade or flip sign once `age`, `ldl`, and `adiposity` are held fixed.
+
+### Exercise 6
+
+In your own words, restate what the recent outputs and knowledge drops showed about `obesity` and `sbp` in bivariate versus multivariable logistic regression.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-6
+#| echo: false
+learnr2::question(
+  "In your own words, restate what the recent outputs and knowledge drops showed about obesity and sbp in bivariate versus multivariable logistic regression.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+On their own, both `sbp` ($Z = 4.01$) and `obesity` ($Z = 2.13$) are significantly and positively associated with coronary heart disease, and CHD cases have higher group averages on both measures. Once all nine risk factors enter together, `sbp` becomes nonsignificant ($Z = 1.14$) and `obesity` turns negative ($\hat{\beta} = -0.063$, $Z = -1.42$) because `obesity` strongly overlaps with `adiposity` ($r = 0.717$), `sbp` and `adiposity` track `age`, and surviving heart-attack patients in this retrospective survey often lowered weight and blood pressure after diagnosis.
+
+###
+
+Notice `typea` moves in the opposite direction: its Wald $Z$-score strengthens from `2.20` alone to `3.21` in the full model because `typea` correlates slightly negatively with `age` ($r = -0.103$), so adjusting for `age` unmasks its association with `chd`.
+
+### Exercise 7
+
+Drop the four nonsignificant predictors (`sbp`, `adiposity`, `obesity`, `alcohol`) to fit the parsimonious five-predictor logistic model `chd ~ tobacco + ldl + famhist + typea + age`, which also minimizes AIC under backward deviance selection. Replace the code in that chunk to display `term` (excluding the intercept), `log_odds` (`3` decimals), multiplicative `odds_ratio` ($\exp(\hat{\beta})$, `2` decimals), `95%` Wald interval bounds `ci_low` and `ci_high` ($\exp(\hat{\beta} \pm 1.96 \cdot \text{SE})$, `2` decimals), and `z_stat` (`2` decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-7
+#| echo: false
+learnr2::question(
+  "Drop the four nonsignificant predictors (sbp, adiposity, obesity, alcohol) to fit the parsimonious five-predictor logistic model chd ~ tobacco + ldl + famhist + typea + age, which also minimizes AIC under backward deviance selection. Replace the code in that chunk to display term (excluding the intercept), log_odds (3 decimals), multiplicative odds_ratio (exp(beta), 2 decimals), 95% Wald interval bounds ci_low and ci_high (exp(beta +/- 1.96 * SE), 2 decimals), and z_stat (2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-7-answer
+#| echo: true
+read_csv("data/saheart.csv", show_col_types = FALSE) |>
+  glm(chd ~ tobacco + ldl + famhist + typea + age, data = _, family = binomial) |>
+  tidy() |>
+  filter(term != "(Intercept)") |>
+  transmute(
+    term,
+    log_odds = round(estimate, 3),
+    odds_ratio = round(exp(estimate), 2),
+    ci_low = round(exp(estimate - 1.96 * std.error), 2),
+    ci_high = round(exp(estimate + 1.96 * std.error), 2),
+    z_stat = round(statistic, 2)
+  )
+```
+
+###
+
+Exponentiating a logistic slope turns additive log-odds into an odds multiplier: `1` additional kilogram of lifetime `tobacco` multiplies CHD odds by `1.08` (`8%` higher odds, `95%` CI `[1.03, 1.14]`), `1` mmol/L higher `ldl` multiplies odds by `1.18`, and a family history of heart disease (`famhistPresent`) multiplies odds by `2.48` (`[1.59, 3.86]`).
+
+### Exercise 8
+
+Test Chapter 4's theoretical comparison between conditional-likelihood logistic regression and joint-Gaussian LDA across all `9` predictors (including binary `famhist`). Replace the code in that chunk to compute `prob_cor` (Pearson correlation between `glm` and `lda` posterior CHD probabilities), `class_agreement` (share of the `462` men given the same `0.5`-threshold prediction), `logistic_error`, and `lda_error`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-8
+#| echo: false
+learnr2::question(
+  "Test Chapter 4's theoretical comparison between conditional-likelihood logistic regression and joint-Gaussian LDA across all 9 predictors (including binary famhist). Replace the code in that chunk to compute prob_cor (Pearson correlation between glm and lda posterior CHD probabilities), class_agreement (share of the 462 men given the same 0.5-threshold prediction), logistic_error, and lda_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-8-answer
+#| echo: true
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+p_glm <- fitted(glm(chd ~ ., data = sa, family = binomial))
+p_lda <- predict(lda(chd ~ ., data = sa), sa)$posterior[, "1"]
+
+tibble(
+  prob_cor = round(cor(p_glm, p_lda), 3),
+  class_agreement = round(mean((p_glm >= 0.5) == (p_lda >= 0.5)), 3),
+  logistic_error = round(mean((p_glm >= 0.5) != sa$chd), 3),
+  lda_error = round(mean((p_lda >= 0.5) != sa$chd), 3)
+)
+```
+
+###
+
+Even though binary `famhist` and skewed `tobacco` and `alcohol` violate multivariate normality, fitted probabilities from logistic regression and LDA correlate at `0.997` and agree on `97.8%` of patients (`0.266` vs `0.253` training error)! Logistic regression remains safer under extreme outliers or qualitative predictors because conditional likelihood down-weights points far from the boundary, whereas separated classes make unpenalized logistic slopes diverge to infinity while LDA stays finite.
+
+### Exercise 9
+
+Replace discrete backward selection with continuous $L_1$-regularized logistic regression in **glmnet**, which maximizes $\sum_{i=1}^N \{y_i(\beta_0 + \beta^\top x_i) - \log(1 + e^{\beta_0 + \beta^\top x_i})\} - \lambda \sum_{j=1}^p |\beta_j|$. Standardize the nine-column predictor matrix `X` (`scale(model.matrix(chd ~ ., data = sa)[, -1])`), run `10`-fold cross-validation with `set.seed(404)` and `standardize = FALSE`, and display `predictor`, `beta_1se` (at `lambda.1se`), `beta_min` (at `lambda.min`), and unpenalized `beta_mle`, rounded to `3` decimal places and sorted by `abs(beta_1se)` then `abs(beta_min)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-9
+#| echo: false
+learnr2::question(
+  "Replace discrete backward selection with continuous L1-regularized logistic regression in glmnet. Standardize the nine-column predictor matrix X (scale(model.matrix(chd ~ ., data = sa)[, -1])), run 10-fold cross-validation with set.seed(404) and standardize = FALSE, and display predictor, beta_1se (at lambda.1se), beta_min (at lambda.min), and unpenalized beta_mle, rounded to 3 decimal places and sorted by abs(beta_1se) then abs(beta_min). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-9-answer
+#| echo: true
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+X <- scale(model.matrix(chd ~ ., data = sa)[, -1])
+set.seed(404)
+cv_fit <- cv.glmnet(X, sa$chd, family = "binomial", alpha = 1, standardize = FALSE)
+mle_fit <- glm(sa$chd ~ X, family = binomial)
+
+tibble(
+  predictor = colnames(X),
+  beta_1se = round(as.numeric(coef(cv_fit, s = "lambda.1se"))[-1], 3),
+  beta_min = round(as.numeric(coef(cv_fit, s = "lambda.min"))[-1], 3),
+  beta_mle = round(as.numeric(coef(mle_fit))[-1], 3)
+) |>
+  arrange(desc(abs(beta_1se)), desc(abs(beta_min)))
+```
+
+###
+
+Under the cross-validated one-standard-error rule (`beta_1se`), the $L_1$ penalty sets `sbp`, `obesity`, `adiposity`, and `alcohol` to exact `0` while keeping the exact same five active predictors found earlier: `age` (`0.459`), `famhistPresent` (`0.239`), `tobacco` (`0.195`), `ldl` (`0.161`), and `typea` (`0.044`)! Active predictors satisfy the generalized score condition $x_j^\top (y - \hat{p}) = \lambda \cdot \mathrm{sign}(\hat{\beta}_j)$ along the path.
+
+### Exercise 10
+
+Summarize the penalty parameter `lambda`, standardized $L_1$ norm $\|\hat{\beta}(\lambda)\|_1 = \sum_{j=1}^9 |\hat{\beta}_j(\lambda)|$, and count of nonzero slopes `n_nonzero` at `"1-SE Rule"`, `"Min Deviance"`, and `"Full MLE"` (`set.seed(404)`). Round `lambda` to `4` decimal places and `l1_norm` to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-10
+#| echo: false
+learnr2::question(
+  "Summarize the penalty parameter lambda, standardized L1 norm sum(abs(beta)), and count of nonzero slopes n_nonzero at \"1-SE Rule\", \"Min Deviance\", and \"Full MLE\" (set.seed(404)). Round lambda to 4 decimal places and l1_norm to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-10-answer
+#| echo: true
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+X <- scale(model.matrix(chd ~ ., data = sa)[, -1])
+set.seed(404)
+cv_fit <- cv.glmnet(X, sa$chd, family = "binomial", alpha = 1, standardize = FALSE)
+b_1se <- as.numeric(coef(cv_fit, s = "lambda.1se"))[-1]
+b_min <- as.numeric(coef(cv_fit, s = "lambda.min"))[-1]
+b_mle <- as.numeric(coef(glm(sa$chd ~ X, family = binomial)))[-1]
+
+tibble(
+  choice = c("1-SE Rule", "Min Deviance", "Full MLE"),
+  lambda = round(c(cv_fit$lambda.1se, cv_fit$lambda.min, 0), 4),
+  l1_norm = round(c(sum(abs(b_1se)), sum(abs(b_min)), sum(abs(b_mle))), 2),
+  n_nonzero = c(sum(b_1se != 0), sum(b_min != 0), sum(b_mle != 0))
+)
+```
+
+###
+
+Shrinking the standardized $L_1$ budget from `2.78` (`Full MLE`, `9` predictors) to `2.26` (`Min Deviance`, $\lambda = 0.0068$) drops `adiposity` and `alcohol` to zero, and tightening further to `1.10` (`1-SE Rule`, $\lambda = 0.0482$) eliminates `sbp` and the negative `obesity` artifact as well, leaving `5` predictors.
+
+### Exercise 11
+
+Make a rough $L_1$ regularization path plot of the `9` standardized logistic regression coefficients (vertical) against the $L_1$ norm $\|\hat{\beta}(\lambda)\|_1$ (horizontal) across the `glmnet()` grid, colored by predictor. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-11
+#| echo: false
+learnr2::question(
+  "Make a rough L1 regularization path plot of the 9 standardized logistic regression coefficients (vertical) against the L1 norm of beta (horizontal) across the glmnet() grid, colored by predictor. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-11-answer
+#| echo: true
+#| fig-alt: "Line plot of nine standardized logistic regression coefficients against L1 norm from 0 to 2.7. Age enters first and rises steepest above 0.65, followed by famhistPresent, tobacco, ldl, and typea, while sbp and adiposity enter late and obesity bends downward below -0.20."
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+X <- scale(model.matrix(chd ~ ., data = sa)[, -1])
+fit_l1 <- glmnet(X, sa$chd, family = "binomial", alpha = 1, standardize = FALSE)
+beta_mat <- as.matrix(fit_l1$beta)
+
+as_tibble(t(beta_mat)) |>
+  mutate(l1_norm = colSums(abs(beta_mat))) |>
+  pivot_longer(-l1_norm, names_to = "predictor", values_to = "coef") |>
+  ggplot(aes(x = l1_norm, y = coef, color = predictor)) +
+  geom_line()
+```
+
+###
+
+Unlike ordinary least-squares lasso paths (which are piecewise linear between knots), logistic $L_1$ profiles are piecewise *smooth* because the binomial Hessian weights $w_i = \hat{p}_i(1 - \hat{p}_i)$ evolve continuously with $\lambda$. Notice `age` enters first at $\|\hat{\beta}\|_1 = 0$, followed closely by `famhistPresent`, `tobacco`, and `ldl`, while `obesity` stays at zero past $\|\hat{\beta}\|_1 = 1.8$ before plunging negative.
+
+### Exercise 12
+
+Polish that $L_1$-penalized logistic regression path into a publication-ready figure. Add a horizontal zero line and vertical dashed reference lines at the cross-validated `1-SE` (`1.10`) and minimum-deviance (`2.26`) norms (`set.seed(404)`), give the nine risk factors human-readable legend labels ordered from highest to lowest final slope (`"Age"`, `"Family History"`, `"Type-A Score"`, `"Tobacco"`, `"LDL Cholesterol"`, `"Systolic BP"`, `"Adiposity"`, `"Alcohol"`, `"Obesity (BMI)"`), apply `theme_minimal()`, and add a title, a takeaway subtitle citing the `1.10` norm keeping `5` predictors while zeroing out `obesity`, `sbp`, `adiposity`, and `alcohol`, clear axis titles, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-12
+#| echo: false
+learnr2::question(
+  "Polish that L1-penalized logistic regression path into a publication-ready figure. Add a horizontal zero line and vertical dashed reference lines at the cross-validated 1-SE (1.10) and minimum-deviance (2.26) norms (set.seed(404)), give the nine risk factors human-readable legend labels ordered from highest to lowest final slope (\"Age\", \"Family History\", \"Type-A Score\", \"Tobacco\", \"LDL Cholesterol\", \"Systolic BP\", \"Adiposity\", \"Alcohol\", \"Obesity (BMI)\"), apply theme_minimal(), and add a title, a takeaway subtitle citing the 1.10 norm keeping 5 predictors while zeroing out obesity, sbp, adiposity, and alcohol, clear axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-12-answer
+#| echo: true
+#| fig-alt: "Line chart of standardized L1-penalized logistic regression coefficients against L1 norm across 9 cardiovascular risk factors for 462 Western Cape men, with dashed vertical lines at L1 norms 1.10 (1-SE rule) and 2.26 (minimum deviance). At the 1.10 line, Age, Family History, Tobacco, LDL Cholesterol, and Type-A Score are positive while Systolic BP, Adiposity, Alcohol, and Obesity (BMI) remain at exact zero."
+sa <- read_csv("data/saheart.csv", show_col_types = FALSE)
+X <- scale(model.matrix(chd ~ ., data = sa)[, -1])
+set.seed(404)
+cv_fit <- cv.glmnet(X, sa$chd, family = "binomial", alpha = 1, standardize = FALSE)
+beta_mat <- as.matrix(cv_fit$glmnet.fit$beta)
+norm_1se <- sum(abs(as.numeric(coef(cv_fit, s = "lambda.1se"))[-1]))
+norm_min <- sum(abs(as.numeric(coef(cv_fit, s = "lambda.min"))[-1]))
+
+pred_labels <- c(
+  age = "Age",
+  famhistPresent = "Family History",
+  typea = "Type-A Score",
+  tobacco = "Tobacco",
+  ldl = "LDL Cholesterol",
+  sbp = "Systolic BP",
+  adiposity = "Adiposity",
+  alcohol = "Alcohol",
+  obesity = "Obesity (BMI)"
+)
+
+as_tibble(t(beta_mat)) |>
+  mutate(l1_norm = colSums(abs(beta_mat))) |>
+  pivot_longer(-l1_norm, names_to = "predictor", values_to = "coef") |>
+  mutate(label = factor(pred_labels[predictor], levels = unname(pred_labels))) |>
+  ggplot(aes(x = l1_norm, y = coef, color = label)) +
+  geom_hline(yintercept = 0, color = "grey70") +
+  geom_vline(xintercept = c(norm_1se, norm_min), linetype = "dashed", color = "grey40") +
+  geom_line(linewidth = 0.85) +
+  theme_minimal() +
+  labs(
+    title = "Standardized L1-Penalized Logistic Regression Path on CHD Risk",
+    subtitle = "Cross-validation (1-SE rule, L1 norm = 1.10) keeps 5 predictors\nand shrinks obesity, systolic BP, adiposity, and alcohol to exact zero",
+    x = "L1 Norm of Standardized Coefficients",
+    y = "Standardized Log-Odds Coefficient",
+    color = "Risk Factor",
+    caption = "Source: Western Cape Coronary Risk-Factor Study (Rossouw et al., 1983, n = 462 men)"
+  )
+```
+
+###
+
+Chapter 4 closes by contrasting probabilistic log-odds models with direct *separating hyperplanes*: Rosenblatt's perceptron updates $(\beta, \beta_0)$ on misclassified points via stochastic gradient descent, while Vapnik's optimal margin hyperplane maximizes the slab width $1 / \|\beta\|$ using boundary *support points* when classes are linearly separable — and generalizes to overlapping clinical data like `saheart.csv` via soft-margin support vector machines in Chapter 12.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: logistic-regression-for-coronary-heart-disease-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line chart traces standardized $L_1$-penalized logistic regression coefficients for nine heart-disease risk factors across `462` men as the $L_1$ norm grows from zero to the unpenalized fit, with dashed vertical lines at `1.10` (`1-SE` cross-validation rule) and `2.26` (minimum deviance). At `1.10`, only five positive predictors are active — Age, Family History, Tobacco, LDL Cholesterol, and Type-A Score — while Systolic BP, Adiposity, Alcohol, and the negative Obesity curve remain shrunk to exact zero.
+
+###
+
+Ordering categorical legend entries to match the vertical order of curves at the right edge lets readers match each colored path without scanning back and forth across `9` labels.
+
+## Summary
+
+This tutorial covered Chapter 4: Linear Methods for Classification from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how linear decision boundaries partition input space through indicator matrix regression, linear and quadratic discriminant analysis, reduced-rank Fisher subspaces, and $L_1$-regularized logistic regression across `990` spoken vowel utterances and `462` coronary risk profiles.
+
+For primary methodological references behind the classifiers built here, consult Ronald Fisher's foundational paper [*The Use of Multiple Measurements in Taxonomic Problems*](https://doi.org/10.1111/j.1469-1809.1936.tb02137.x) in *Annals of Eugenics* and Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Regularization Paths for Generalized Linear Models via Coordinate Descent*](https://doi.org/10.18637/jss.v033.i01) in the *Journal of Statistical Software*.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/linear-classification/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs a `990`-utterance reduced-rank discriminant analysis (where projecting `10` vocal-tract predictors onto `2` Fisher variates cuts unseen-speaker error from `55.6%` to `49.1%`) with a `462`-man $L_1$-penalized coronary risk path isolating `5` robust clinical predictors.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/linear-classification/`.
+
+###
+
+Linear decision boundaries endure across modern machine learning because pooling covariances, projecting onto low-rank canonical subspaces, or penalizing conditional likelihoods trades small structural bias for dramatic reductions in estimation variance.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "linear-classification")
+```

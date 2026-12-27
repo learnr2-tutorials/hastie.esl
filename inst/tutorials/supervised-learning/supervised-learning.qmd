@@ -1,0 +1,1262 @@
+---
+title: "Overview of Supervised Learning"
+subtitle: "Linear models, nearest-neighbor boundaries, the Bayes classifier, and the bias-variance tradeoff across dimensions."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 2
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(class)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 2: Overview of Supervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how global linear models and local nearest-neighbor rules approximate the optimal Bayes classifier on a two-class Gaussian mixture and how input dimensionality governs the bias-variance tradeoff. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `supervised-learning`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Overview of Supervised Learning"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named supervised-learning. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Overview of Supervised Learning\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Supervised learning pairs measured *inputs* $X$ (also called *predictors* or *features*) with an observed *output* (*response* or *target*) across $N$ training examples. Quantitative outputs $Y \in \mathbb{R}$ define *regression* tasks, whereas unordered categorical outputs $G$ define *classification* tasks, typically represented via `0`/`1` binary codes or symmetric $K$-column dummy indicator vectors.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[class](https://cran.r-project.org/package=class)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, class, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(class)
+library(broom)
+library(scales)
+```
+
+###
+
+Loading **tidyverse** attaches **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for tabular pipelines and graphics. Alongside them, **class** supplies Euclidean $k$-nearest-neighbor voting (`knn()`) from Venables and Ripley's applied statistics library.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `supervised-learning` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the supervised-learning repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+supervised-learning $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Least squares linear models and $k$-nearest-neighbor rules anchor opposite ends of the prediction spectrum. Least squares pools all $N$ training observations into a rigid hyperplane with low variance and potentially large bias, whereas $k$-nearest neighbors averages locally with mild structural assumptions, low bias, and higher variance.
+
+### Exercise 4
+
+In the R Terminal, run `?loess`. CP/CR.
+
+```{r}
+#| label: introduction-4
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?loess. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     Fit a locally polynomial surface determined by one or more
+     numerical predictors, using local fitting.
+
+Usage:
+
+     loess(formula, data, weights, subset, na.action, model = FALSE,
+           span = 0.75, enp.target, degree = 2,
+           parametric = FALSE, drop.square = FALSE, normalize = TRUE,
+           family = c("gaussian", "symmetric"),
+           method = c("loess", "model.frame"),
+           control = loess.control(...), ...)
+```
+
+###
+
+Base R's **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** package extends nearest-neighbor averaging into locally weighted polynomial regression via `loess()`, where `span` sets the fraction of nearby data weighted by a smooth kernel and `degree` fits local linear (`1`) or quadratic (`2`) surfaces instead of local constants.
+
+## Least squares, nearest neighbors, and the Bayes classifier
+
+Chapter 2's two-dimensional benchmark draws `200` training points (`100` in Class `0`, `100` in Class `1`) from two 10-component Gaussian mixtures, paired with a `6,831`-point coordinate lattice storing exact generating probabilities. This section benchmarks global least squares and $k$-nearest neighbors across effective degrees of freedom $N / k$ against the theoretical Bayes optimal decision boundary.
+
+### Exercise 1
+
+Download `mixture_train.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/supervised-learning/data/mixture_train.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-1
+#| echo: false
+learnr2::question(
+  "Download mixture_train.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/supervised-learning/data/mixture_train.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+supervised-learning $ ls data
+mixture_train.csv
+```
+
+###
+
+To generate `mixture_train.csv`, ten subclass centroids $m_k$ for Class `0` were drawn from $N((1, 0)^T, I)$ and ten for Class `1` from $N((0, 1)^T, I)$, after which each observation picked one of its class's ten centroids at random and added $N(0, I / 5)$ jitter. One Gaussian per class calls for a linear boundary, whereas tight multi-centroid mixtures create curved, disjoint pockets.
+
+### Exercise 2
+
+Download `mixture_grid.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/supervised-learning/data/mixture_grid.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-2
+#| echo: false
+learnr2::question(
+  "Download mixture_grid.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/supervised-learning/data/mixture_grid.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+supervised-learning $ ls data
+mixture_grid.csv  mixture_train.csv
+```
+
+###
+
+Because the twenty subclass centroids are fixed and known in this simulation, `mixture_grid.csv` supplies the exact oracle class-1 posterior probability `prob` ($\Pr(Y = 1 \mid X = x)$) and marginal feature density `marginal` ($p(x)$) at every lattice coordinate. Real empirical datasets never come with those two columns.
+
+### Exercise 3
+
+Add a new chunk to `analysis.qmd` that reads `data/mixture_train.csv` without column-type messages and prints the tibble directly. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-3
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/mixture_train.csv without column-type messages and prints the tibble directly. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-3-answer
+#| echo: true
+read_csv("data/mixture_train.csv", show_col_types = FALSE)
+```
+
+###
+
+Each row pairs two input coordinates $(x_{i1}, x_{i2})$ with binary outcome `y` (`0` or `1`). Measuring prediction discrepancies by quadratic loss $(Y - \hat{f}(X))^2$ makes the conditional mean $E(Y \mid X = x)$ optimal at every point $x$, which coincides with the class-1 probability $\Pr(Y = 1 \mid X = x)$ for a `0`/`1` target.
+
+### Exercise 4
+
+Replace the code in that chunk to summarize `n`, `mean_x1`, `sd_x1`, `mean_x2`, and `sd_x2` grouped by `y`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to summarize n, mean_x1, sd_x1, mean_x2, and sd_x2 grouped by y, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-4-answer
+#| echo: true
+read_csv("data/mixture_train.csv", show_col_types = FALSE) |>
+  summarize(
+    n = n(),
+    mean_x1 = round(mean(x1), 3),
+    sd_x1 = round(sd(x1), 3),
+    mean_x2 = round(mean(x2), 3),
+    sd_x2 = round(sd(x2), 3),
+    .by = y
+  )
+```
+
+###
+
+Class `0` (`100` observations) averages `(1.131, 0.208)` while Class `1` (`100` observations) averages `(0.438, 1.304)`, echoing the parent hyper-means `(1, 0)` and `(0, 1)`. Coordinate standard deviations between `0.752` and `1.377` exceed the distance between class centroids, guaranteeing substantial region overlap.
+
+### Exercise 5
+
+Replace the code in that chunk to read `data/mixture_grid.csv` without column-type messages and summarize `n_grid`, `n_x1` (distinct `x1` values), `n_x2` (distinct `x2` values), `prob_min`, `prob_max`, `class1_share` (the `marginal`-weighted share where `prob > 0.5`), and `bayes_error` (`sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)`), rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-5
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to read data/mixture_grid.csv without column-type messages and summarize n_grid, n_x1 (distinct x1 values), n_x2 (distinct x2 values), prob_min, prob_max, class1_share (the marginal-weighted share where prob > 0.5), and bayes_error (sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-5-answer
+#| echo: true
+read_csv("data/mixture_grid.csv", show_col_types = FALSE) |>
+  summarize(
+    n_grid = n(),
+    n_x1 = n_distinct(x1),
+    n_x2 = n_distinct(x2),
+    prob_min = round(min(prob), 3),
+    prob_max = round(max(prob), 3),
+    class1_share = round(sum(marginal * (prob > 0.5)) / sum(marginal), 3),
+    bayes_error = round(sum(marginal * pmin(prob, 1 - prob)) / sum(marginal), 3)
+  )
+```
+
+###
+
+Under zero-one misclassification loss, statistical decision theory chooses the most probable class at each point $x$, predicting `1` whenever `prob > 0.5`. Even that optimal *Bayes classifier* suffers pointwise error $\min(p(x), 1 - p(x))$, which integrates across the `69`-by-`99` (`6,831`-point) density lattice to an irreducible *Bayes rate* of `0.210` (`21.0%`).
+
+### Exercise 6
+
+Replace the code in that chunk to fit ordinary least squares (`y ~ x1 + x2`) on `data/mixture_train.csv` and display `term`, `estimate`, `std.error`, `statistic`, and `p.value` via `tidy()`, along with `min_hat` and `max_hat` showing the minimum and maximum fitted values on the `200` training observations, all rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to fit ordinary least squares (y ~ x1 + x2) on data/mixture_train.csv and display term, estimate, std.error, statistic, and p.value via tidy(), along with min_hat and max_hat showing the minimum and maximum fitted values on the 200 training observations, all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-6-answer
+#| echo: true
+tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
+ols_fit <- lm(y ~ x1 + x2, data = tr)
+
+tidy(ols_fit) |>
+  mutate(
+    across(where(is.numeric), ~ round(.x, 3)),
+    min_hat = round(min(fitted(ols_fit)), 3),
+    max_hat = round(max(fitted(ols_fit)), 3)
+  )
+```
+
+###
+
+Minimizing residual sum of squares $\text{RSS}(\beta) = (y - \mathbf{X}\beta)^T(y - \mathbf{X}\beta)$ via the normal equations $\hat{\beta} = (\mathbf{X}^T\mathbf{X})^{-1}\mathbf{X}^Ty$ yields $\hat{y} = 0.329 - 0.023 x_1 + 0.250 x_2$, so thresholding at `0.5` draws one straight decision line across $\mathbb{R}^2$. Notice `min_hat = -0.231` and `max_hat = 1.054`: linear regression on `0`/`1` targets is unconstrained and can predict negative probabilities or values above `1`.
+
+### Exercise 7
+
+Compare `"Bayes Optimal"`, `"OLS Linear"` (threshold `> 0.5`, `eff_df = 3.0`), and $k$-nearest neighbors (`knn()`, setting `set.seed(202)` before each call so even-$k$ vote ties break identically) across `k` in `c(100, 50, 15, 5, 3, 1)`. Replace the code in that chunk to return an `8`-row table with `method`, `eff_df` (`200 / k` for $k$-NN, `3.0` for OLS, `NA` for Bayes), `train_error` on `mixture_train.csv`, and exact `marginal`-weighted `test_error` (`sum(marginal * if_else(pred == 1, 1 - prob, prob)) / sum(marginal)`) on `mixture_grid.csv`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-7
+#| echo: false
+learnr2::question(
+  "Compare \"Bayes Optimal\", \"OLS Linear\" (threshold > 0.5, eff_df = 3.0), and k-nearest neighbors (knn(), setting set.seed(202) before each call so even-k vote ties break identically) across k in c(100, 50, 15, 5, 3, 1). Replace the code in that chunk to return an 8-row table with method, eff_df (200 / k for k-NN, 3.0 for OLS, NA for Bayes), train_error on mixture_train.csv, and exact marginal-weighted test_error (sum(marginal * if_else(pred == 1, 1 - prob, prob)) / sum(marginal)) on mixture_grid.csv, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-7-answer
+#| echo: true
+tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
+gr <- read_csv("data/mixture_grid.csv", show_col_types = FALSE)
+ols_fit <- lm(y ~ x1 + x2, data = tr)
+ols_tr <- if_else(predict(ols_fit, tr) > 0.5, 1L, 0L)
+ols_gr <- if_else(predict(ols_fit, gr) > 0.5, 1L, 0L)
+
+knn_rows <- map_dfr(c(100, 50, 15, 5, 3, 1), \(k) {
+  set.seed(202)
+  tr_p <- as.integer(as.character(knn(tr[, c("x1", "x2")], tr[, c("x1", "x2")], tr$y, k = k)))
+  set.seed(202)
+  gr_p <- as.integer(as.character(knn(tr[, c("x1", "x2")], gr[, c("x1", "x2")], tr$y, k = k)))
+  tibble(
+    method = paste0(k, "-NN"),
+    eff_df = round(nrow(tr) / k, 1),
+    train_error = round(mean(tr_p != tr$y), 3),
+    test_error = round(sum(gr$marginal * if_else(gr_p == 1L, 1 - gr$prob, gr$prob)) / sum(gr$marginal), 3)
+  )
+})
+
+bind_rows(
+  tibble(
+    method = "Bayes Optimal",
+    eff_df = NA_real_,
+    train_error = NA_real_,
+    test_error = round(sum(gr$marginal * pmin(gr$prob, 1 - gr$prob)) / sum(gr$marginal), 3)
+  ),
+  tibble(
+    method = "OLS Linear",
+    eff_df = 3.0,
+    train_error = round(mean(ols_tr != tr$y), 3),
+    test_error = round(sum(gr$marginal * if_else(ols_gr == 1L, 1 - gr$prob, gr$prob)) / sum(gr$marginal), 3)
+  ),
+  knn_rows
+)
+```
+
+###
+
+Although $k$-NN tunes a single integer $k$, its *effective degrees of freedom* equal $N / k$ because $N / k$ non-overlapping neighborhoods would each fit one local mean. Training error drops all the way to `0.000` at `1-NN` (`eff_df = 200.0`), yet expected `test_error` traces a U-curve from `0.310` (`100-NN`) down to `0.251` (`15-NN`) and `0.230` (`5-NN`) before rebounding to `0.296` at `1-NN` — worse than rigid `3`-parameter OLS (`0.286`)!
+
+### Exercise 8
+
+Describe what this model-comparison table shows.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-8
+#| echo: false
+learnr2::question(
+  "Describe what this model-comparison table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The eight-row table compares training error on the `200` mixture observations and expected test error across the `6,831`-point density grid for the Bayes optimal rule, ordinary least squares, and $k$-nearest neighbors from `k = 100` down to `k = 1`. As effective degrees of freedom `200 / k` climb from `2.0` to `200.0`, training error falls steadily from `0.300` to `0.000`, whereas test error reaches its minimum of `0.230` at `5-NN` (`0.251` at `15-NN`, approaching the `0.210` Bayes floor) and worsens to `0.296` at `1-NN` versus `0.286` for linear regression.
+
+###
+
+Notice why training error can never guide complexity selection: picking $k$ by training accuracy would always choose `1-NN`, partitioning $\mathbb{R}^2$ into a noisy Voronoi tessellation around individual training points.
+
+### Exercise 9
+
+Make a rough two-dimensional plot of the `200` training observations (`x1` horizontal, `x2` vertical, colored by `factor(y)`), overlaid with `0.5` contour curves on `mixture_grid.csv` for `15`-NN class-1 vote proportions (`knn(..., k = 15, prob = TRUE)` with `set.seed(202)`) and the oracle Bayes probability `prob`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-9
+#| echo: false
+learnr2::question(
+  "Make a rough two-dimensional plot of the 200 training observations (x1 horizontal, x2 vertical, colored by factor(y)), overlaid with 0.5 contour curves on mixture_grid.csv for 15-NN class-1 vote proportions (knn(..., k = 15, prob = TRUE) with set.seed(202)) and the oracle Bayes probability prob. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-9-answer
+#| echo: true
+#| fig-alt: "Scatterplot of 200 mixture training points colored by binary class 0 and 1 across x1 and x2, overlaid with a jagged solid 0.5 contour for 15-nearest neighbors and a smooth dashed purple 0.5 contour for the true Bayes boundary."
+tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
+gr <- read_csv("data/mixture_grid.csv", show_col_types = FALSE)
+set.seed(202)
+knn15 <- knn(tr[, c("x1", "x2")], gr[, c("x1", "x2")], tr$y, k = 15, prob = TRUE)
+gr_plot <- gr |>
+  mutate(knn15_prob = if_else(knn15 == "1", attr(knn15, "prob"), 1 - attr(knn15, "prob")))
+
+ggplot() +
+  geom_point(data = tr, aes(x = x1, y = x2, color = factor(y)), alpha = 0.8) +
+  geom_contour(data = gr_plot, aes(x = x1, y = x2, z = knn15_prob), breaks = 0.5, color = "black") +
+  geom_contour(data = gr_plot, aes(x = x1, y = x2, z = prob), breaks = 0.5, linetype = "dashed", color = "purple")
+```
+
+###
+
+Converting `attr(knn15, "prob")` (which stores the *winning* class's vote share) into the Class `1` proportion reveals how closely `15-NN` wraps around the S-shaped central peninsula of Class `1` points where any straight line cuts right across both classes.
+
+### Exercise 10
+
+Polish that figure into a publication-ready decision-boundary map. Lightly shade the `6,831` grid background by true Bayes region (`prob > 0.5`), label training points `"Class 0"` and `"Class 1"`, overlay three distinct `0.5` contours for `"Bayes Optimal (0.210)"`, `"15-NN (0.251)"`, and `"OLS Linear (0.286)"`, apply `theme_minimal()` with legends on top and wide legend keys (`legend.key.width = unit(1.6, "cm")`), and add a title, a takeaway subtitle citing all three test error rates, clear coordinate axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-10
+#| echo: false
+learnr2::question(
+  "Polish that figure into a publication-ready decision-boundary map. Lightly shade the 6,831 grid background by true Bayes region (prob > 0.5), label training points \"Class 0\" and \"Class 1\", overlay three distinct 0.5 contours for \"Bayes Optimal (0.210)\", \"15-NN (0.251)\", and \"OLS Linear (0.286)\", apply theme_minimal() with legends on top and wide legend keys (legend.key.width = unit(1.6, \"cm\")), and add a title, a takeaway subtitle citing all three test error rates, clear coordinate axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-10-answer
+#| echo: true
+#| fig-alt: "Decision-boundary map over 6,831 grid points and 200 training points for Class 0 and Class 1. A solid Bayes Optimal contour (0.210 test error) and dashed 15-NN contour (0.251 test error) curve around the central Class 1 lobe and right-hand pocket, whereas the dotted OLS Linear line (0.286 test error) slices nearly flat across the plane."
+tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
+gr <- read_csv("data/mixture_grid.csv", show_col_types = FALSE)
+ols_fit <- lm(y ~ x1 + x2, data = tr)
+set.seed(202)
+knn15 <- knn(tr[, c("x1", "x2")], gr[, c("x1", "x2")], tr$y, k = 15, prob = TRUE)
+
+gr_plot <- gr |>
+  mutate(
+    `Bayes Optimal (0.210)` = prob,
+    `15-NN (0.251)` = if_else(knn15 == "1", attr(knn15, "prob"), 1 - attr(knn15, "prob")),
+    `OLS Linear (0.286)` = predict(ols_fit, newdata = gr)
+  )
+
+boundaries_long <- gr_plot |>
+  select(x1, x2, `Bayes Optimal (0.210)`, `15-NN (0.251)`, `OLS Linear (0.286)`) |>
+  pivot_longer(-c(x1, x2), names_to = "boundary", values_to = "score") |>
+  mutate(
+    boundary = factor(
+      boundary,
+      levels = c("Bayes Optimal (0.210)", "15-NN (0.251)", "OLS Linear (0.286)")
+    )
+  )
+
+ggplot() +
+  geom_raster(
+    data = gr_plot |> mutate(region = if_else(prob > 0.5, "Class 1", "Class 0")),
+    aes(x = x1, y = x2, fill = region),
+    alpha = 0.16
+  ) +
+  geom_point(
+    data = tr |> mutate(class_label = if_else(y == 1, "Class 1", "Class 0")),
+    aes(x = x1, y = x2, color = class_label),
+    size = 1.9,
+    alpha = 0.85
+  ) +
+  geom_contour(
+    data = boundaries_long,
+    aes(x = x1, y = x2, z = score, linetype = boundary),
+    breaks = 0.5,
+    color = "grey15",
+    linewidth = 0.8
+  ) +
+  scale_linetype_manual(values = c("solid", "dashed", "dotted")) +
+  guides(fill = "none") +
+  theme_minimal() +
+  theme(
+    legend.position = "top",
+    legend.box = "vertical",
+    legend.key.width = unit(1.6, "cm")
+  ) +
+  labs(
+    title = "Decision Boundaries on the Two-Class Gaussian Mixture",
+    subtitle = "15-NN (0.251 test error) tracks the nonlinear Bayes boundary (0.210)\nmuch closer than rigid OLS linear regression (0.286)",
+    x = "First Input Coordinate (x1)",
+    y = "Second Input Coordinate (x2)",
+    color = "Training Sample",
+    linetype = "Decision Boundary (Test Error)",
+    caption = "Source: Hastie, Tibshirani, and Friedman ESL Gaussian mixture (n = 200 train, 6,831 grid points)"
+  )
+```
+
+###
+
+Both least squares and $k$-NN approximate conditional expectations by sample averages, yet their structural bets diverge sharply: OLS assumes $f(x)$ is globally linear across all of $\mathbb{R}^2$, while `15-NN` assumes $f(x)$ is locally constant across `15`-point neighborhoods (`13.3` effective degrees of freedom).
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The two-dimensional coordinate map plots `200` Class `0` and Class `1` training observations over a shaded `6,831`-point Bayes region grid, comparing three `0.5` decision boundaries. The dashed `15-NN` contour (`0.251` test error) closely follows the curved solid Bayes optimal contour (`0.210` test error) around the central peninsula of Class `1` observations, whereas the dotted OLS linear boundary (`0.286` test error) cuts straight across the mixture.
+
+###
+
+Replacing squared-error $L_2$ loss in quantitative regression with absolute-error $L_1$ loss $E|Y - f(X)|$ shifts the optimal pointwise target from the conditional mean $E(Y \mid X = x)$ to the conditional median $\text{median}(Y \mid X = x)$, trading smooth derivatives for outlier resistance.
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add Gaussian mixture classification analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: least-squares-nearest-neighbors-and-the-bayes-classifier-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add Gaussian mixture classification analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+supervised-learning $ git log --oneline -3
+b4c5d6e Add Gaussian mixture classification analysis
+a1b2c3d Initial setup
+```
+
+###
+
+Nearest-neighbor averaging shines in two dimensions when $N = 200$ points densely cover the plane, yet that geometric intuition collapses rapidly once input dimension $p$ grows.
+
+## Curse of dimensionality and the bias-variance tradeoff
+
+Richard Bellman coined the *curse of dimensionality* (`1961`) to describe why local neighborhoods become vast and empty in high-dimensional Euclidean space. This section uses fast deterministic Monte Carlo experiments (`set.seed(202)`) across dimensions `p = 1` through `10` to audit nearest-neighbor boundary drift, decompose prediction error into squared bias and variance, and test when structured linear models beat local averaging.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that builds a `10`-row table for dimensions `p = 1:10` with sample size `N = 500`, computing subcube side lengths `edge_1pct = 0.01^(1 / p)` and `edge_10pct = 0.10^(1 / p)` alongside the exact unit-ball median closest-neighbor distance `eq224_ball_med = (1 - 0.5^(1 / 500))^(1 / p)`, all rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that builds a 10-row table for dimensions p = 1:10 with sample size N = 500, computing subcube side lengths edge_1pct = 0.01^(1 / p) and edge_10pct = 0.10^(1 / p) alongside the exact unit-ball median closest-neighbor distance eq224_ball_med = (1 - 0.5^(1 / 500))^(1 / p), all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-1-answer
+#| echo: true
+tibble(p = 1:10) |>
+  mutate(
+    edge_1pct = round(0.01^(1 / p), 3),
+    edge_10pct = round(0.10^(1 / p), 3),
+    eq224_ball_med = round((1 - 0.5^(1 / 500))^(1 / p), 3)
+  )
+```
+
+###
+
+Capturing `10%` of uniform hypercube data in `p = 10` dimensions forces a subcube of side length $0.10^{1/10} = 0.794$ (`79.4%` of every coordinate's full range!), and even capturing `1%` spans `63.1%` per axis. Inside a `p`-dimensional unit ball of `500` uniform points, median distance from the origin $(1 - 0.5^{1/N})^{1/p}$ climbs from `0.001` in `1D` past `0.518` at `p = 10`, pushing most points closer to the outer boundary than to any neighbor.
+
+### Exercise 2
+
+Verify how much faster neighbors drift away from the origin when `N = 500` points are drawn uniformly on the hypercube `[-1, 1]^p`. Replace the code in that chunk: set `set.seed(202)`, draw one `200,000`-by-`10` matrix of `Uniform(-1, 1)` coordinates (`400` simulated training sets of `N = 500` rows, using columns `1:p` for dimension `p`), and display `p`, `eq224_ball_med`, `cube_med_dist` (median closest-point Euclidean distance from the origin), `cube_max_dist` (maximum over the `400` samples of that closest distance), and `share_gt_0.5` (share of samples with closest neighbor beyond `0.5`), rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-2
+#| echo: false
+learnr2::question(
+  "Verify how much faster neighbors drift away from the origin when N = 500 points are drawn uniformly on the hypercube [-1, 1]^p. Replace the code in that chunk: set set.seed(202), draw one 200,000-by-10 matrix of Uniform(-1, 1) coordinates (400 simulated training sets of N = 500 rows, using columns 1:p for dimension p), and display p, eq224_ball_med, cube_med_dist (median closest-point Euclidean distance from the origin), cube_max_dist (maximum over the 400 samples of that closest distance), and share_gt_0.5 (share of samples with closest neighbor beyond 0.5), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-2-answer
+#| echo: true
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  min_d <- sqrt(d2[(seq_len(n_sim) - 1L) * n_obs + idx])
+  tibble(
+    p = p,
+    eq224_ball_med = round((1 - 0.5^(1 / n_obs))^(1 / p), 3),
+    cube_med_dist = round(median(min_d), 3),
+    cube_max_dist = round(max(min_d), 3),
+    share_gt_0.5 = round(mean(min_d > 0.5), 3)
+  )
+})
+```
+
+###
+
+On `[-1, 1]^p`, closest neighbors begin crossing `0.5` by `p = 5` (`cube_max_dist = 0.587`, `share_gt_0.5 = 0.080`), the median crosses `0.508` at `p = 6`, and by `p = 10` fully `99.8%` of samples have no point within `0.5` of the origin (`cube_med_dist = 0.945`). Because a hypercube's $2^p$ volume concentrates in its outer corners outside the inscribed unit ball, `cube_med_dist` outpaces `eq224_ball_med` (`0.518`) dramatically as $p$ grows.
+
+### Exercise 3
+
+Test how that radial emptiness hurts `1`-nearest-neighbor prediction at $x_0 = 0$ on the noiseless isotropic bump $f_1(x) = \exp(-8 \|x\|^2)$, where true $f_1(0) = 1$. Keeping `set.seed(202)` and the same `400` samples of `N = 500` on `[-1, 1]^p`, replace the code in that chunk to display `p`, `mean_hat` ($E_{\mathcal{T}}[\hat{y}_0]$), `sq_bias` ($(E_{\mathcal{T}}[\hat{y}_0] - 1)^2$), `variance` ($\text{Var}_{\mathcal{T}}(\hat{y}_0)$), and `epe` ($E_{\mathcal{T}}[(\hat{y}_0 - 1)^2]$), rounded to `3` decimal places across `p = 1:10`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-3
+#| echo: false
+learnr2::question(
+  "Test how that radial emptiness hurts 1-nearest-neighbor prediction at x0 = 0 on the noiseless isotropic bump f1(x) = exp(-8 ||x||^2), where true f1(0) = 1. Keeping set.seed(202) and the same 400 samples of N = 500 on [-1, 1]^p, replace the code in that chunk to display p, mean_hat (E[y0_hat]), sq_bias ((E[y0_hat] - 1)^2), variance (Var(y0_hat)), and epe (E[(y0_hat - 1)^2]), rounded to 3 decimal places across p = 1:10. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-3-answer
+#| echo: true
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  min_d2 <- d2[(seq_len(n_sim) - 1L) * n_obs + idx]
+  f1_hat <- exp(-8 * min_d2)
+  tibble(
+    p = p,
+    mean_hat = round(mean(f1_hat), 3),
+    sq_bias = round((mean(f1_hat) - 1)^2, 3),
+    variance = round(var(f1_hat), 3),
+    epe = round(mean((f1_hat - 1)^2), 3)
+  )
+})
+```
+
+###
+
+Because $f_1(x)$ peaks at `1.000` at the origin and falls steeply in every direction, any neighbor away from zero under-estimates $f_1(0)$. Average prediction `mean_hat` collapses from `1.000` (`p = 1`) to `0.346` (`p = 5`) and `0.004` (`p = 10`), driving `sq_bias` and `epe` to `0.992` while `variance` peaks at `0.028` (`p = 4`) and shrinks back to `0.000` once almost every `1`-NN prediction is near zero.
+
+### Exercise 4
+
+Contrast that radial function against the one-coordinate cubic target $f_2(x) = \frac{1}{2}(x_1 + 1)^3$, where true $f_2(0) = 0.5$ and coordinates `x2` through `xp` are pure nuisance variables. Keeping `set.seed(202)` and `400` samples of `N = 500` on `[-1, 1]^p`, replace the code in that chunk to compute `mean_hat`, `sq_bias` ($(E_{\mathcal{T}}[\hat{y}_0] - 0.5)^2$), `variance`, and `epe` ($E_{\mathcal{T}}[(\hat{y}_0 - 0.5)^2]$) across `p = 1:10`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-4
+#| echo: false
+learnr2::question(
+  "Contrast that radial function against the one-coordinate cubic target f2(x) = 0.5 * (x1 + 1)^3, where true f2(0) = 0.5 and coordinates x2 through xp are pure nuisance variables. Keeping set.seed(202) and 400 samples of N = 500 on [-1, 1]^p, replace the code in that chunk to compute mean_hat, sq_bias ((E[y0_hat] - 0.5)^2), variance, and epe (E[(y0_hat - 0.5)^2]) across p = 1:10, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-4-answer
+#| echo: true
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  x1_nn <- X_all[(seq_len(n_sim) - 1L) * n_obs + idx, 1]
+  f2_hat <- 0.5 * (x1_nn + 1)^3
+  tibble(
+    p = p,
+    mean_hat = round(mean(f2_hat), 3),
+    sq_bias = round((mean(f2_hat) - 0.5)^2, 3),
+    variance = round(var(f2_hat), 3),
+    epe = round(mean((f2_hat - 0.5)^2), 3)
+  )
+})
+```
+
+###
+
+Here `variance` dominates completely (`0.265` out of `0.286` total `epe` at `p = 10`, versus just `0.023` for `sq_bias`)! Irrelevant coordinates `x2`..`xp` dominate Euclidean distance and force `1`-NN to pick points whose first coordinate $x_1$ swings wildly above and below zero, inflating variance even though positive and negative $x_1$ errors largely cancel in expectation.
+
+### Exercise 5
+
+Add standard normal noise $Y = f(X) + \varepsilon$ ($\varepsilon \sim N(0, 1)$, drawing `X_all` then `eps_all <- rnorm(400 * 500)` after `set.seed(202)`) and compare `1`-NN against ordinary least squares (`y ~ X`) at $x_0 = 0$ across `p = 1:10` for two noisy truths: linear $f_{\text{lin}}(x) = x_1$ ($f_{\text{lin}}(0) = 0$) and cubic $f_2(x) = \frac{1}{2}(x_1 + 1)^3$ ($f_2(0) = 0.5$). Evaluating exact conditional test risk $\text{EPE}(0) = 1 + E_{\mathcal{T}}[(\hat{y}(0) - f(0))^2]$, replace the code in that chunk to display `p`, `ols_epe_lin`, `nn1_epe_lin`, `ratio_lin` (`nn1_epe_lin / ols_epe_lin`), `ols_epe_cub`, `nn1_epe_cub`, and `ratio_cub`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-5
+#| echo: false
+learnr2::question(
+  "Add standard normal noise Y = f(X) + eps (eps ~ N(0, 1), drawing X_all then eps_all <- rnorm(400 * 500) after set.seed(202)) and compare 1-NN against ordinary least squares (y ~ X) at x0 = 0 across p = 1:10 for two noisy truths: linear f_lin(x) = x1 (f_lin(0) = 0) and cubic f2(x) = 0.5 * (x1 + 1)^3 (f_2(0) = 0.5). Evaluating exact conditional test risk EPE(0) = 1 + E[(yhat(0) - f(0))^2], replace the code in that chunk to display p, ols_epe_lin, nn1_epe_lin, ratio_lin (nn1_epe_lin / ols_epe_lin), ols_epe_cub, nn1_epe_cub, and ratio_cub, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-5-answer
+#| echo: true
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+eps_all <- rnorm(n_sim * n_obs)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  pick <- (seq_len(n_sim) - 1L) * n_obs + idx
+
+  y_lin_nn <- X_all[pick, 1] + eps_all[pick]
+  y_cub_nn <- 0.5 * (X_all[pick, 1] + 1)^3 + eps_all[pick]
+
+  ols_lin_hat <- numeric(n_sim)
+  ols_cub_hat <- numeric(n_sim)
+  for (s in seq_len(n_sim)) {
+    r <- ((s - 1L) * n_obs + 1L):(s * n_obs)
+    Xp <- X_all[r, 1:p, drop = FALSE]
+    ep <- eps_all[r]
+    X1 <- cbind(1, Xp)
+    b0 <- solve(crossprod(X1), crossprod(X1, cbind(Xp[, 1] + ep, 0.5 * (Xp[, 1] + 1)^3 + ep)))[1, ]
+    ols_lin_hat[s] <- b0[1]
+    ols_cub_hat[s] <- b0[2]
+  }
+
+  ols_epe_lin <- 1 + mean(ols_lin_hat^2)
+  nn1_epe_lin <- 1 + mean(y_lin_nn^2)
+  ols_epe_cub <- 1 + mean((ols_cub_hat - 0.5)^2)
+  nn1_epe_cub <- 1 + mean((y_cub_nn - 0.5)^2)
+
+  tibble(
+    p = p,
+    ols_epe_lin = round(ols_epe_lin, 3),
+    nn1_epe_lin = round(nn1_epe_lin, 3),
+    ratio_lin = round(nn1_epe_lin / ols_epe_lin, 3),
+    ols_epe_cub = round(ols_epe_cub, 3),
+    nn1_epe_cub = round(nn1_epe_cub, 3),
+    ratio_cub = round(nn1_epe_cub / ols_epe_cub, 3)
+  )
+})
+```
+
+###
+
+When the truth is linear, least squares is unbiased and its average EPE across random test points grows only linearly with dimension as $\sigma^2 + \sigma^2 p / N$ (`1.002` at $x_0 = 0$), whereas `1`-NN absorbs a full extra unit of observation variance $\sigma^2 = 1$ plus neighbor drift (`ratio_lin` around `2.054` at `p = 1` and `2.107` at `p = 10`). Even on the cubic curve where OLS incurs structural misspecification bias (`ols_epe_cub` around `1.248`), pooling all `500` observations still beats `1`-NN at every dimension (`ratio_cub` rising from `1.649` to `1.850`).
+
+### Exercise 6
+
+In your own words, restate what the recent outputs and knowledge drops showed about squared bias, variance, and least squares versus `1`-NN across dimensions `1` to `10`.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-6
+#| echo: false
+learnr2::question(
+  "In your own words, restate what the recent outputs and knowledge drops showed about squared bias, variance, and least squares versus 1-NN across dimensions 1 to 10.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+As dimension `p` climbs from `1` to `10`, nearest neighbors in `[-1, 1]^p` drift toward the boundary (`cube_med_dist` reaching `0.945`). On the isotropic radial bump, that drift drives `1`-NN squared bias to `0.992`, whereas on the one-coordinate cubic function it drives `1`-NN variance to `0.265` out of `0.286` EPE. Imposing a global linear model sidesteps the curse of dimensionality when structure permits, keeping `1`-NN-to-OLS EPE ratios near `2.0` to `2.1` on the linear target and `1.5` to `1.9` on the noisy cubic target.
+
+###
+
+Unconstrained minimization of finite-sample $\text{RSS}(f) = \sum_{i=1}^N (y_i - f(x_i))^2$ admits infinitely many interpolating functions, so every practical learner restricts $f$ through one of three overlapping mechanisms: *roughness penalties* $\text{RSS}(f) + \lambda J(f)$ (or Bayesian priors), *kernel and local regression* weights $K_\lambda(x_0, x)$, or *basis and dictionary expansions* $\sum_{m=1}^M \theta_m h_m(x)$.
+
+### Exercise 7
+
+Inspect the $k$-nearest-neighbor bias-variance tradeoff across neighborhood size $k$ at fixed dimension `p = 5` on the noisy cubic model $Y = \frac{1}{2}(X_1 + 1)^3 + \varepsilon$ ($\varepsilon \sim N(0, 1)$, true $f(0) = 0.5$). Set `set.seed(202)`, draw a `200,000`-by-`5` `Uniform(-1, 1)` matrix (`400` samples of `N = 500`) and `eps_all <- rnorm(200000)`, and replace the code in that chunk to evaluate $k$-NN regression averages at $x_0 = 0$ for `k` in `c(1, 3, 5, 10, 25, 50, 100)`, reporting `k`, `eff_df` (`500 / k`), `sq_bias`, `variance`, and `epe` (`1 + mean((yhat - 0.5)^2)`), rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-7
+#| echo: false
+learnr2::question(
+  "Inspect the k-nearest-neighbor bias-variance tradeoff across neighborhood size k at fixed dimension p = 5 on the noisy cubic model Y = 0.5 * (X1 + 1)^3 + eps (eps ~ N(0, 1), true f(0) = 0.5). Set set.seed(202), draw a 200,000-by-5 Uniform(-1, 1) matrix (400 samples of N = 500) and eps_all <- rnorm(200000), and replace the code in that chunk to evaluate k-NN regression averages at x0 = 0 for k in c(1, 3, 5, 10, 25, 50, 100), reporting k, eff_df (500 / k), sq_bias, variance, and epe (1 + mean((yhat - 0.5)^2)), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-7-answer
+#| echo: true
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_p5 <- matrix(runif(n_sim * n_obs * 5, min = -1, max = 1), ncol = 5)
+y_all <- 0.5 * (X_p5[, 1] + 1)^3 + rnorm(n_sim * n_obs)
+d2_p5 <- matrix(rowSums(X_p5^2), nrow = n_obs, ncol = n_sim)
+ord_mat <- apply(d2_p5, 2, order)
+
+map_dfr(c(1, 3, 5, 10, 25, 50, 100), \(k) {
+  yhat_k <- map_dbl(seq_len(n_sim), \(s) {
+    mean(y_all[(s - 1L) * n_obs + ord_mat[1:k, s]])
+  })
+  tibble(
+    k = k,
+    eff_df = round(n_obs / k, 1),
+    sq_bias = round((mean(yhat_k) - 0.5)^2, 3),
+    variance = round(var(yhat_k), 3),
+    epe = round(1 + mean((yhat_k - 0.5)^2), 3)
+  )
+})
+```
+
+###
+
+Expected prediction error decomposes into three pieces: irreducible target noise $\sigma^2 = 1$, squared bias, and estimation variance (which scales roughly as $\sigma^2 / k$ when inputs are fixed). Averaging more neighbors cuts `variance` roughly in proportion to $1 / k$ (`1.164` at `k = 1` down to `0.016` at `k = 100`) while wider neighborhoods pull in asymmetrical cubic curvature and raise `sq_bias` from `0.001` to `0.056`, minimizing `epe` at `1.065` near `k = 50` (`eff_df = 10.0`).
+
+### Exercise 8
+
+Verify on one concrete `N = 500`, `p = 5` sample (`set.seed(202)`) why training residual error misleads model selection. Draw `X_tr` (`500` by `5` `Uniform(-1, 1)`), `y_tr = 0.5 * (X_tr[, 1] + 1)^3 + rnorm(500)`, and an independent `500`-point test design `X_te`, then replace the code in that chunk to report `k`, `eff_df`, `train_mse` on `(X_tr, y_tr)`, and `test_epe` (`1 + mean((f_te - pred_te)^2)`) across `k` in `c(1, 3, 5, 10, 25, 50, 100)`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-8
+#| echo: false
+learnr2::question(
+  "Verify on one concrete N = 500, p = 5 sample (set.seed(202)) why training residual error misleads model selection. Draw X_tr (500 by 5 Uniform(-1, 1)), y_tr = 0.5 * (X_tr[, 1] + 1)^3 + rnorm(500), and an independent 500-point test design X_te, then replace the code in that chunk to report k, eff_df, train_mse on (X_tr, y_tr), and test_epe (1 + mean((f_te - pred_te)^2)) across k in c(1, 3, 5, 10, 25, 50, 100), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-8-answer
+#| echo: true
+set.seed(202)
+n_obs <- 500
+X_tr <- matrix(runif(n_obs * 5, min = -1, max = 1), ncol = 5)
+y_tr <- 0.5 * (X_tr[, 1] + 1)^3 + rnorm(n_obs)
+X_te <- matrix(runif(n_obs * 5, min = -1, max = 1), ncol = 5)
+f_te <- 0.5 * (X_te[, 1] + 1)^3
+
+ord_tr <- apply(as.matrix(dist(X_tr)), 1, order)
+d2_te <- outer(rowSums(X_te^2), rowSums(X_tr^2), "+") - 2 * tcrossprod(X_te, X_tr)
+ord_te <- apply(d2_te, 1, order)
+
+map_dfr(c(1, 3, 5, 10, 25, 50, 100), \(k) {
+  pred_tr <- colMeans(matrix(y_tr[ord_tr[1:k, ]], nrow = k))
+  pred_te <- colMeans(matrix(y_tr[ord_te[1:k, ]], nrow = k))
+  tibble(
+    k = k,
+    eff_df = round(n_obs / k, 1),
+    train_mse = round(mean((y_tr - pred_tr)^2), 3),
+    test_epe = round(1 + mean((f_te - pred_te)^2), 3)
+  )
+})
+```
+
+###
+
+Across complexity `eff_df` from `5.0` up to `500.0`, `train_mse` falls strictly from `1.381` (`k = 100`) to `0.000` (`k = 1`), rewarding pure noise memorization. Meanwhile `test_epe` hits `1.217` at `k = 25` (`eff_df = 20.0`) before surging to `2.183` at `k = 1`, showing why every smoothing parameter ($\lambda$, kernel width, knot count, or $k$) must be tuned on held-out or cross-validated risk rather than in-sample residuals.
+
+### Exercise 9
+
+Make a rough two-panel line plot across dimension `p = 1:10` (`set.seed(202)`, `400` samples of `N = 500` on `[-1, 1]^p`) contrasting `"Isotropic: exp(-8 * ||x||^2)"` and `"1D Cubic: 0.5 * (x1 + 1)^3"` (`facet_wrap(~ target, scales = "free_y")`), plotting `1`-NN `"EPE"`, `"Squared Bias"`, and `"Variance"` at $x_0 = 0$. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-9
+#| echo: false
+learnr2::question(
+  "Make a rough two-panel line plot across dimension p = 1:10 (set.seed(202), 400 samples of N = 500 on [-1, 1]^p) contrasting \"Isotropic: exp(-8 * ||x||^2)\" and \"1D Cubic: 0.5 * (x1 + 1)^3\" (facet_wrap(~ target, scales = \"free_y\")), plotting 1-NN \"EPE\", \"Squared Bias\", and \"Variance\" at x0 = 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-9-answer
+#| echo: true
+#| fig-alt: "Two-panel line chart of 1-NN EPE, Squared Bias, and Variance at x0 = 0 across dimensions p = 1 to 10 with free vertical scales. On the 1D Cubic panel Variance tracks EPE up near 0.29 while Squared Bias stays near zero, whereas on the Isotropic panel Squared Bias tracks EPE up to 0.99 while Variance stays near zero."
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  pick <- (seq_len(n_sim) - 1L) * n_obs + idx
+  f1_hat <- exp(-8 * d2[pick])
+  f2_hat <- 0.5 * (X_all[pick, 1] + 1)^3
+
+  bind_rows(
+    tibble(
+      p = p,
+      target = "Isotropic: exp(-8 * ||x||^2)",
+      EPE = mean((f1_hat - 1)^2),
+      `Squared Bias` = (mean(f1_hat) - 1)^2,
+      Variance = var(f1_hat)
+    ),
+    tibble(
+      p = p,
+      target = "1D Cubic: 0.5 * (x1 + 1)^3",
+      EPE = mean((f2_hat - 0.5)^2),
+      `Squared Bias` = (mean(f2_hat) - 0.5)^2,
+      Variance = var(f2_hat)
+    )
+  )
+}) |>
+  pivot_longer(c(EPE, `Squared Bias`, Variance), names_to = "component", values_to = "error") |>
+  ggplot(aes(x = p, y = error, color = component)) +
+  geom_line() +
+  facet_wrap(~ target, scales = "free_y")
+```
+
+###
+
+Placing both functions side by side with `scales = "free_y"` exposes a crucial nuance of the curse of dimensionality: nearest-neighbor error explodes with $p$ in both panels, yet *which* component explodes — bias or variance — depends entirely on how the true function interacts with the coordinates!
+
+### Exercise 10
+
+Polish that two-panel graphic into a publication-ready figure. Order facets `"Isotropic Radial Bump: exp(-8 * ||x||^2)"` on the left and `"One-Coordinate Cubic: 0.5 * (x1 + 1)^3"` on the right, map both `color` and `linetype` to `"Expected Prediction Error (EPE)"`, `"Squared Bias"`, and `"Variance"` with overlaid points (`geom_point()`), set integer horizontal ticks `1:10`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `p = 10` decomposition (`0.992` squared bias vs `0.265` of `0.286` EPE from variance), human-readable axis titles, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-10
+#| echo: false
+learnr2::question(
+  "Polish that two-panel graphic into a publication-ready figure. Order facets \"Isotropic Radial Bump: exp(-8 * ||x||^2)\" on the left and \"One-Coordinate Cubic: 0.5 * (x1 + 1)^3\" on the right, map both color and linetype to \"Expected Prediction Error (EPE)\", \"Squared Bias\", and \"Variance\" with overlaid points (geom_point()), set integer horizontal ticks 1:10, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the p = 10 decomposition (0.992 squared bias vs 0.265 of 0.286 EPE from variance), human-readable axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-10-answer
+#| echo: true
+#| fig-alt: "Two-panel line-and-point plot of 1-NN Expected Prediction Error (EPE), Squared Bias, and Variance at x0 = 0 across dimensions p = 1 to 10. In the left panel for the Isotropic Radial Bump, EPE and Squared Bias rise together from 0.000 to 0.992 while Variance peaks near 0.028 at p = 4 and returns to 0.000. In the right panel for the One-Coordinate Cubic function, EPE rises to 0.286 driven by Variance (0.265) while Squared Bias remains at 0.023."
+set.seed(202)
+n_sim <- 400
+n_obs <- 500
+X_all <- matrix(runif(n_sim * n_obs * 10, min = -1, max = 1), ncol = 10)
+X2_cum <- X_all^2
+for (j in 2:10) X2_cum[, j] <- X2_cum[, j - 1L] + X2_cum[, j]
+
+map_dfr(1:10, \(p) {
+  d2 <- matrix(X2_cum[, p], nrow = n_obs, ncol = n_sim)
+  idx <- max.col(-t(d2), ties.method = "first")
+  pick <- (seq_len(n_sim) - 1L) * n_obs + idx
+  f1_hat <- exp(-8 * d2[pick])
+  f2_hat <- 0.5 * (X_all[pick, 1] + 1)^3
+
+  bind_rows(
+    tibble(
+      p = p,
+      target = "Isotropic Radial Bump: exp(-8 * ||x||^2)",
+      `Expected Prediction Error (EPE)` = mean((f1_hat - 1)^2),
+      `Squared Bias` = (mean(f1_hat) - 1)^2,
+      Variance = var(f1_hat)
+    ),
+    tibble(
+      p = p,
+      target = "One-Coordinate Cubic: 0.5 * (x1 + 1)^3",
+      `Expected Prediction Error (EPE)` = mean((f2_hat - 0.5)^2),
+      `Squared Bias` = (mean(f2_hat) - 0.5)^2,
+      Variance = var(f2_hat)
+    )
+  )
+}) |>
+  pivot_longer(
+    c(`Expected Prediction Error (EPE)`, `Squared Bias`, Variance),
+    names_to = "component",
+    values_to = "error"
+  ) |>
+  mutate(
+    target = factor(
+      target,
+      levels = c(
+        "Isotropic Radial Bump: exp(-8 * ||x||^2)",
+        "One-Coordinate Cubic: 0.5 * (x1 + 1)^3"
+      )
+    ),
+    component = factor(
+      component,
+      levels = c("Expected Prediction Error (EPE)", "Squared Bias", "Variance")
+    )
+  ) |>
+  ggplot(aes(x = p, y = error, color = component, linetype = component)) +
+  geom_line(linewidth = 0.85) +
+  geom_point(size = 1.9) +
+  scale_x_continuous(breaks = 1:10) +
+  facet_wrap(~ target, scales = "free_y") +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "1-Nearest-Neighbor Error Decomposition at the Origin Across Dimensions",
+    subtitle = "By p = 10, squared bias (0.992) dominates the isotropic bump,\nwhereas variance (0.265 of 0.286 EPE) dominates the 1D cubic function",
+    x = "Input Dimension (p)",
+    y = "Error at x0 = 0",
+    color = NULL,
+    linetype = NULL,
+    caption = "Source: 400 Uniform[-1, 1]^p training sets of N = 500 per dimension (seed = 202)"
+  )
+```
+
+###
+
+Every modern high-dimensional learner overcomes isotropic neighborhood failure by deploying an implicit or adaptive metric that stretches neighborhoods wide along irrelevant directions while keeping them narrow along informative directions — whether through additive coordinate sums $\sum_{j=1}^p f_j(X_j)$, projection pursuit ridges $\sum_{m=1}^M g_m(\alpha_m^T X)$, or neural network sigmoid units $\sigma(\alpha_m^T X + b_m)$.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: curse-of-dimensionality-and-the-bias-variance-tradeoff-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The two-panel line-and-point chart decomposes `1`-nearest-neighbor Expected Prediction Error at the origin into Squared Bias and Variance across input dimensions `p = 1` through `10` for `400` uniform training samples of `500` observations each. On the left isotropic radial bump, EPE climbs from `0.000` to `0.992` almost entirely from Squared Bias (`0.992`) while Variance stays below `0.028`, whereas on the right one-coordinate cubic curve, EPE climbs to `0.286` almost entirely from Variance (`0.265`) while Squared Bias stays at `0.023`.
+
+###
+
+Under Gaussian additive noise $Y = f_\theta(X) + \varepsilon$ with $\varepsilon \sim N(0, \sigma^2)$, maximizing the conditional log-likelihood $\ell(\theta) = \sum_{i=1}^N \log \Pr_\theta(y_i \mid x_i)$ reduces directly to minimizing $\text{RSS}(\theta)$, while categorical class probabilities $p_{k,\theta}(x)$ lead instead to maximizing the multinomial log-likelihood (negated *cross-entropy*) $\sum_{i=1}^N \log p_{g_i, \theta}(x_i)$.
+
+## Summary
+
+This tutorial covered Chapter 2: Overview of Supervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how global linear models and local nearest-neighbor rules approximate the optimal Bayes classifier on a two-class Gaussian mixture and how input dimensionality governs the bias-variance tradeoff.
+
+For foundational papers behind the local methods studied here, read Evelyn Fix and Joseph Hodges's classic report [*Discriminatory Analysis — Nonparametric Discrimination: Consistency Properties*](https://doi.org/10.2307/1403797) introducing nearest-neighbor classification and William Cleveland and Susan Devlin's [*Locally Weighted Regression: An Approach to Regression Analysis by Local Fitting*](https://doi.org/10.1080/01621459.1988.10478639) developing `loess()`.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/supervised-learning/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs a two-class Gaussian mixture decision-boundary map (`0.210` Bayes optimal error vs `0.251` for `15-NN` and `0.286` for OLS) with a `10`-dimensional bias-variance decomposition of `1`-nearest-neighbor prediction at the origin.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/supervised-learning/`.
+
+###
+
+Penalized splines, smoothing kernels, additive models, decision trees, neural networks, and support vector machines all tackle high-dimensional prediction by restricting $f(X)$ along structured directions so estimation variance stays bounded without sacrificing signal fidelity.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "supervised-learning")
+```

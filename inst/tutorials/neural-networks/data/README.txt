@@ -1,0 +1,1 @@
+zip_test.csv.gz: All 2,007 normalized 16x16 grayscale handwritten U.S. Postal Service digit images (digit 0..9 and 256 pixel intensities p1..p256 in [-1, 1], LeCun et al., 1990) from https://hastie.su.domains/ElemStatLearn/datasets/zip.test.gz.

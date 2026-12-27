@@ -1,0 +1,1 @@
+waveform.csv: Breiman three-class 21-feature waveform benchmark combining waveform.train (300 observations) and waveform.test (500 observations) from https://hastie.su.domains/ElemStatLearn/datasets/.

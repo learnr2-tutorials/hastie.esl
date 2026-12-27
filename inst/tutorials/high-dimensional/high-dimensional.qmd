@@ -1,0 +1,1497 @@
+---
+title: "High-Dimensional Problems"
+subtitle: "Nearest shrunken centroids, L1 versus L2 regularization, and false discovery rate control when features outnumber samples."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 18
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(glmnet)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 18: High-Dimensional Problems from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn why classical unregularized classifiers fail when predictors outnumber samples, how nearest shrunken centroids and $L_1$-penalized multinomial regression isolate diagnostic markers across `2,308` cDNA genes in `83` pediatric tumors, and how permutation nulls and the Benjamini-Hochberg rule bound false discovery rates across `2,308` simultaneous hypothesis tests. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `high-dimensional`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"High-Dimensional Problems"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named high-dimensional. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"High-Dimensional Problems\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+High-dimensional problems operate in the $p \gg N$ regime, where measured features $p$ vastly exceed sample size $N$. Fitting unpenalized models in this regime memorizes sample noise with severe variance, so heavily regularized learners consistently achieve lower error on unseen observations.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[glmnet](https://glmnet.stanford.edu/)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, glmnet, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(glmnet)
+library(broom)
+library(scales)
+```
+
+###
+
+Loading **tidyverse** attaches **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, **[purrr](https://purrr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)**, while **glmnet** fits lasso ($L_1$), ridge ($L_2$), and elastic-net generalized linear and multinomial models by cyclical coordinate descent. Coordinate descent runs rapidly even when $p$ reaches the tens of thousands because most $L_1$-penalized coefficients remain zero along the regularization path.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `high-dimensional` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the high-dimensional repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+high-dimensional $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Pediatric Small Round Blue-Cell Tumors (`SRBCT`) comprise four childhood cancers — Burkitt lymphoma (`BL`), Ewing sarcoma (`EWS`), neuroblastoma (`NB`), and rhabdomyosarcoma (`RMS`) — that appear nearly identical under routine histology yet require distinct chemotherapy protocols. Gene-expression microarrays measure thousands of mRNA transcripts simultaneously to separate these four malignancies at the molecular level.
+
+## Shrinking centroids for tumor classification
+
+Khan et al. (`2001`) profiled `2,308` cDNA genes across `63` training tumors and `20` blinded test tumors from the four `SRBCT` subtypes. This section diagnoses why unregularized Linear Discriminant Analysis fails when $p = 2,308 \gg N = 63$, builds the Nearest Shrunken Centroids classifier, and benchmarks sparse $L_1$ selection against dense $L_2$ shrinkage.
+
+### Exercise 1
+
+Download `srbct.rds` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/high-dimensional/data/srbct.rds` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-1
+#| echo: false
+learnr2::question(
+  "Download srbct.rds from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/high-dimensional/data/srbct.rds into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+high-dimensional $ ls data
+srbct.rds
+```
+
+###
+
+Each entry in `srbct.rds` records a natural log fluorescence ratio $\log(R / G)$, comparing red-labeled tumor RNA ($R$) hybridized to a gene spot against green-labeled reference RNA ($G$). Positive values indicate higher expression than the common reference sample, while negative values indicate lower expression.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/srbct.rds` with `readRDS()` and builds a two-row summary tibble (`"Training"` and `"Test"`) showing `tumors`, `genes`, `min_expr`, `max_expr` (rounded to `2` decimal places), and the tumor counts in each of the four classes (`BL`, `EWS`, `NB`, `RMS`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/srbct.rds with readRDS() and builds a two-row summary tibble (\"Training\" and \"Test\") showing tumors, genes, min_expr, max_expr (rounded to 2 decimal places), and the tumor counts in each of the four classes (BL, EWS, NB, RMS). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-2-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+
+tibble(
+  split = c("Training", "Test"),
+  tumors = c(nrow(srbct$x_train), nrow(srbct$x_test)),
+  genes = c(ncol(srbct$x_train), ncol(srbct$x_test)),
+  min_expr = round(c(min(srbct$x_train), min(srbct$x_test)), 2),
+  max_expr = round(c(max(srbct$x_train), max(srbct$x_test)), 2)
+) |>
+  bind_cols(
+    bind_rows(
+      as_tibble_row(as.list(table(srbct$y_train))),
+      as_tibble_row(as.list(table(srbct$y_test)))
+    )
+  )
+```
+
+###
+
+The `63` training tumors span `8` `BL`, `23` `EWS`, `12` `NB`, and `20` `RMS` cases across `2,308` genes (`36.6` features per training patient), while the `20` test tumors add `3` `BL`, `6` `EWS`, `6` `NB`, and `5` `RMS` cases. Because Burkitt lymphoma (`BL`) has only `8` training tumors, stratified cross-validation on this cohort can use at most `8` folds if every fold is to contain at least one `BL` specimen.
+
+### Exercise 3
+
+Verify via singular value decomposition (`svd()`) why classical Linear Discriminant Analysis breaks down on `x_train`. Replace the code in the working chunk to compute singular values for overall column-centered `x_train` (`"Centered X"`) and within-class-centered `x_train` (`"Within-Class X"`, subtracting each class's `2,308`-gene mean vector), returning `matrix`, `n`, `p`, `rank` (count of singular values exceeding `1e-10`), `zero_dirs` (`p - rank`), `max_sv`, and `min_pos_sv` rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-3
+#| echo: false
+learnr2::question(
+  "Verify via singular value decomposition (svd()) why classical Linear Discriminant Analysis breaks down on x_train. Replace the code in the working chunk to compute singular values for overall column-centered x_train (\"Centered X\") and within-class-centered x_train (\"Within-Class X\", subtracting each class's 2,308-gene mean vector), returning matrix, n, p, rank (count of singular values exceeding 1e-10), zero_dirs (p - rank), max_sv, and min_pos_sv rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-3-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+d_centered <- svd(scale(srbct$x_train, scale = FALSE))$d
+
+x_within <- srbct$x_train
+for (cl in levels(srbct$y_train)) {
+  idx <- srbct$y_train == cl
+  x_within[idx, ] <- scale(x_within[idx, , drop = FALSE], scale = FALSE)
+}
+d_within <- svd(x_within)$d
+
+tibble(
+  matrix = c("Centered X", "Within-Class X"),
+  n = nrow(srbct$x_train),
+  p = ncol(srbct$x_train),
+  rank = c(sum(d_centered > 1e-10), sum(d_within > 1e-10)),
+  zero_dirs = ncol(srbct$x_train) - c(sum(d_centered > 1e-10), sum(d_within > 1e-10)),
+  max_sv = round(c(max(d_centered), max(d_within)), 2),
+  min_pos_sv = round(c(min(d_centered[d_centered > 1e-10]), min(d_within[d_within > 1e-10])), 2)
+)
+```
+
+###
+
+Sixty-three points in `2,308`-dimensional space lie inside an affine subspace of dimension `N - 1 = 62`, and subtracting `K = 4` class centroids drops the pooled `2,308`-by-`2,308` within-class covariance matrix to rank `N - K = 59`. With `2,249` zero-variance directions, the sample covariance matrix cannot be inverted, so Regularized Discriminant Analysis (`RDA`) and Diagonal `LDA` shrink off-diagonal covariances toward zero.
+
+### Exercise 4
+
+Compute the Nearest Shrunken Centroids standardized class contrasts $d_{kj} = (\bar{x}_{kj} - \bar{x}_j) / [m_k (s_j + s_0)]$ on `x_train` and `y_train`, where $s_j$ is the pooled within-class standard deviation (`df = 59`), $s_0 = \text{median}(s_j)$, and $m_k = \sqrt{1 / N_k - 1 / N}$ adjusts for each class's contrast variance. Replace the code in the working chunk to return a four-row class summary with `tumor_class`, `n_train`, `prior` (`N_k / N`, rounded to `3` places), `m_k` (`3` places), `max_abs_d` (`2` places), and `genes_gt_4` (count of genes with $|d_{kj}| > 4$). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-4
+#| echo: false
+learnr2::question(
+  "Compute the Nearest Shrunken Centroids standardized class contrasts d_kj = (xbar_kj - xbar_j) / (m_k * (s_j + s0)) on x_train and y_train, where s_j is the pooled within-class standard deviation (df = 59), s0 = median(s_j), and m_k = sqrt(1 / N_k - 1 / N) adjusts for each class's contrast variance. Replace the code in the working chunk to return a four-row class summary with tumor_class, n_train, prior (N_k / N, rounded to 3 places), m_k (3 places), max_abs_d (2 places), and genes_gt_4 (count of genes with |d_kj| > 4). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-4-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+levs <- levels(y_tr)
+n_k <- as.numeric(table(y_tr))
+xbar <- colMeans(x_tr)
+xbar_k <- sapply(levs, \(cl) colMeans(x_tr[y_tr == cl, , drop = FALSE]))
+ss_within <- rowSums(sapply(levs, \(cl) {
+  colSums(sweep(x_tr[y_tr == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+}))
+s_j <- sqrt(ss_within / (nrow(x_tr) - length(levs)))
+s0 <- median(s_j)
+m_k <- sqrt(1 / n_k - 1 / nrow(x_tr))
+d_kj <- sweep(xbar_k, 1, xbar, "-") / outer(s_j + s0, m_k)
+
+tibble(
+  tumor_class = levs,
+  n_train = n_k,
+  prior = round(n_k / nrow(x_tr), 3),
+  m_k = round(m_k, 3),
+  max_abs_d = round(apply(abs(d_kj), 2, max), 2),
+  genes_gt_4 = colSums(abs(d_kj) > 4)
+)
+```
+
+###
+
+Adding the median pooled standard deviation ($s_0 = 0.550$) to $s_j$ prevents low-expression genes with tiny accidental variance from inflating $d_{kj}$. Meanwhile, smaller classes carry larger standard-error multipliers ($m_{\text{BL}} = 0.330$ for `8` tumors versus $m_{\text{EWS}} = 0.166$ for `23` tumors), putting all four subtypes on a comparable signal-to-noise scale before thresholding.
+
+### Exercise 5
+
+Implement soft-thresholding $d'_{kj} = \text{sign}(d_{kj})(|d_{kj}| - \Delta)_+$, reconstruct shrunken centroids $\bar{x}'_{kj} = \bar{x}_j + m_k (s_j + s_0) d'_{kj}$, and classify observations by maximizing the diagonal Gaussian discriminant score $-\sum_j (x^*_j - \bar{x}'_{kj})^2 / (s_j + s_0)^2 + 2 \log \pi_k$. Using `set.seed(1808)` to assign `8` class-stratified cross-validation folds on `y_train`, evaluate `active_genes`, `train_error`, `cv_error`, and `test_error` (rounded to `3` decimal places) across `delta` in `seq(0, 6, by = 0.25)`, and display the rows for `delta` in `c(0, 1, 2, 3, 4, 4.5, 5, 6)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-5
+#| echo: false
+learnr2::question(
+  "Implement soft-thresholding d'_kj = sign(d_kj) * pmax(|d_kj| - delta, 0), reconstruct shrunken centroids xbar'_kj = xbar_j + m_k * (s_j + s0) * d'_kj, and classify observations by maximizing the diagonal Gaussian discriminant score -sum_j (x*_j - xbar'_kj)^2 / (s_j + s0)^2 + 2 * log(pi_k). Using set.seed(1808) to assign 8 class-stratified cross-validation folds on y_train, evaluate active_genes, train_error, cv_error, and test_error (rounded to 3 decimal places) across delta in seq(0, 6, by = 0.25), and display the rows for delta in c(0, 1, 2, 3, 4, 4.5, 5, 6). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-5-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+levs <- levels(y_tr)
+
+fit_nsc <- function(x, y) {
+  n_k <- as.numeric(table(y))
+  xbar <- colMeans(x)
+  xbar_k <- sapply(levels(y), \(cl) colMeans(x[y == cl, , drop = FALSE]))
+  ss_w <- rowSums(sapply(levels(y), \(cl) {
+    colSums(sweep(x[y == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+  }))
+  s_scale <- sqrt(ss_w / (nrow(x) - nlevels(y)))
+  s_scale <- s_scale + median(s_scale)
+  denom <- outer(s_scale, sqrt(1 / n_k - 1 / nrow(x)))
+  list(
+    xbar = xbar, s_scale = s_scale, denom = denom,
+    pi_k = n_k / nrow(x), d_kj = (xbar_k - xbar) / denom, levs = levels(y)
+  )
+}
+
+predict_nsc <- function(fit, x_new, delta) {
+  d_prime <- sign(fit$d_kj) * pmax(abs(fit$d_kj) - delta, 0)
+  xbar_prime <- fit$xbar + fit$denom * d_prime
+  inv_var <- 1 / (fit$s_scale^2)
+  scores <- sweep(
+    x_new %*% (2 * xbar_prime * inv_var),
+    2, -colSums((xbar_prime^2) * inv_var) + 2 * log(fit$pi_k), "+"
+  )
+  list(
+    preds = factor(fit$levs[max.col(scores, ties.method = "first")], levels = fit$levs),
+    active_genes = sum(rowSums(abs(d_prime) > 0) > 0),
+    d_prime = d_prime
+  )
+}
+
+set.seed(1808)
+fold_id <- integer(length(y_tr))
+for (cl in levs) {
+  idx <- which(y_tr == cl)
+  fold_id[idx] <- sample(rep(1:8, length.out = length(idx)))
+}
+
+full_fit <- fit_nsc(x_tr, y_tr)
+cv_fits <- lapply(1:8, \(f) fit_nsc(x_tr[fold_id != f, ], y_tr[fold_id != f]))
+
+map_dfr(c(0, 1, 2, 3, 4, 4.5, 5, 6), \(del) {
+  tr_out <- predict_nsc(full_fit, x_tr, del)
+  te_out <- predict_nsc(full_fit, srbct$x_test, del)
+  cv_preds <- factor(character(length(y_tr)), levels = levs)
+  for (f in 1:8) {
+    cv_preds[fold_id == f] <- predict_nsc(cv_fits[[f]], x_tr[fold_id == f, , drop = FALSE], del)$preds
+  }
+  tibble(
+    delta = del,
+    active_genes = tr_out$active_genes,
+    train_error = round(mean(tr_out$preds != y_tr), 3),
+    cv_error = round(mean(cv_preds != y_tr), 3),
+    test_error = round(mean(te_out$preds != srbct$y_test), 3)
+  )
+})
+```
+
+###
+
+Unshrunken Diagonal `LDA` (`delta = 0`) keeps all `2,308` genes and misclassifies `5` of `20` held-out tumors (`test_error = 0.250`), whereas shrinking contrasts by `delta = 4.5` zeroes out `2,271` genes (`98.4%`) and achieves `0` test errors (`0 / 20`, `test_error = 0.000`) with only `37` active genes! Pushing shrinkage too far to `delta = 6` leaves `10` genes and drives test error back up to `0.450` (`9 / 20`).
+
+### Exercise 6
+
+Benchmark Diagonal `LDA` (`delta = 0`) and Nearest Shrunken Centroids (`delta = 4.5`) against **glmnet** multinomial ridge (`family = "multinomial", alpha = 0, nlambda = 15, lambda.min.ratio = 0.01`) and multinomial lasso (`family = "multinomial", alpha = 1`), evaluating each **glmnet** path at its least-penalized terminal value `s = min(fit$lambda)`. Replace the code in the working chunk to return a four-row comparison tibble with `method`, `active_genes` (genes with any nonzero class weight), `train_error`, and `test_error` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-6
+#| echo: false
+learnr2::question(
+  "Benchmark Diagonal LDA (delta = 0) and Nearest Shrunken Centroids (delta = 4.5) against glmnet multinomial ridge (family = \"multinomial\", alpha = 0, nlambda = 15, lambda.min.ratio = 0.01) and multinomial lasso (family = \"multinomial\", alpha = 1), evaluating each glmnet path at its least-penalized terminal value s = min(fit$lambda). Replace the code in the working chunk to return a four-row comparison tibble with method, active_genes (genes with any nonzero class weight), train_error, and test_error rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-6-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+
+fit_nsc <- function(x, y) {
+  n_k <- as.numeric(table(y))
+  xbar <- colMeans(x)
+  xbar_k <- sapply(levels(y), \(cl) colMeans(x[y == cl, , drop = FALSE]))
+  ss_w <- rowSums(sapply(levels(y), \(cl) {
+    colSums(sweep(x[y == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+  }))
+  s_scale <- sqrt(ss_w / (nrow(x) - nlevels(y)))
+  s_scale <- s_scale + median(s_scale)
+  denom <- outer(s_scale, sqrt(1 / n_k - 1 / nrow(x)))
+  list(
+    xbar = xbar, s_scale = s_scale, denom = denom,
+    pi_k = n_k / nrow(x), d_kj = (xbar_k - xbar) / denom, levs = levels(y)
+  )
+}
+
+predict_nsc <- function(fit, x_new, delta) {
+  d_prime <- sign(fit$d_kj) * pmax(abs(fit$d_kj) - delta, 0)
+  xbar_prime <- fit$xbar + fit$denom * d_prime
+  inv_var <- 1 / (fit$s_scale^2)
+  scores <- sweep(
+    x_new %*% (2 * xbar_prime * inv_var),
+    2, -colSums((xbar_prime^2) * inv_var) + 2 * log(fit$pi_k), "+"
+  )
+  list(
+    preds = factor(fit$levs[max.col(scores, ties.method = "first")], levels = fit$levs),
+    active_genes = sum(rowSums(abs(d_prime) > 0) > 0)
+  )
+}
+
+full_fit <- fit_nsc(x_tr, y_tr)
+nsc_0 <- predict_nsc(full_fit, srbct$x_test, 0)
+nsc_45 <- predict_nsc(full_fit, srbct$x_test, 4.5)
+
+fit_ridge <- glmnet(x_tr, y_tr, family = "multinomial", alpha = 0, nlambda = 15, lambda.min.ratio = 0.01)
+fit_lasso <- glmnet(x_tr, y_tr, family = "multinomial", alpha = 1)
+
+glmnet_row <- function(fit_obj, label) {
+  s_end <- min(fit_obj$lambda)
+  coef_mat <- sapply(coef(fit_obj, s = s_end), \(m) as.numeric(m[-1, 1]))
+  tr_p <- predict(fit_obj, x_tr, s = s_end, type = "class")[, 1]
+  te_p <- predict(fit_obj, srbct$x_test, s = s_end, type = "class")[, 1]
+  tibble(
+    method = label,
+    active_genes = sum(rowSums(abs(coef_mat) > 0) > 0),
+    train_error = round(mean(tr_p != y_tr), 3),
+    test_error = round(mean(te_p != srbct$y_test), 3)
+  )
+}
+
+bind_rows(
+  tibble(
+    method = c("Diagonal LDA (NSC, delta = 0)", "Nearest Shrunken Centroids (delta = 4.5)"),
+    active_genes = c(nsc_0$active_genes, nsc_45$active_genes),
+    train_error = round(c(
+      mean(predict_nsc(full_fit, x_tr, 0)$preds != y_tr),
+      mean(predict_nsc(full_fit, x_tr, 4.5)$preds != y_tr)
+    ), 3),
+    test_error = round(c(
+      mean(nsc_0$preds != srbct$y_test),
+      mean(nsc_45$preds != srbct$y_test)
+    ), 3)
+  ),
+  glmnet_row(fit_ridge, "Multinomial Ridge (L2, alpha = 0)"),
+  glmnet_row(fit_lasso, "Multinomial Lasso (L1, alpha = 1)")
+)
+```
+
+###
+
+Both sparse $L_1$-style classifiers — Nearest Shrunken Centroids (`37` active genes) and Multinomial Lasso (`35` active genes, bounded above by sample size $N$ through convex duality) — classify all `20` test tumors without a single error (`test_error = 0.000`). By contrast, Multinomial Ridge (`test_error = 0.200`, `4 / 20`) and Diagonal `LDA` (`test_error = 0.250`, `5 / 20`) keep all `2,308` genes active, diluting true subtype markers with over two thousand noisy features.
+
+### Exercise 7
+
+Describe what this four-row classifier comparison table shows.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-7
+#| echo: false
+learnr2::question(
+  "Describe what this four-row classifier comparison table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The four-row table compares active gene counts, training error, and held-out test error across four high-dimensional classifiers on the `SRBCT` dataset. Dense classifiers that retain all `2,308` genes make `25.0%` test errors under Diagonal `LDA` and `20.0%` test errors under Multinomial Ridge, whereas both feature-selecting classifiers — Nearest Shrunken Centroids with `37` genes and Multinomial Lasso with `35` genes — achieve `0.0%` training error and `0.0%` test error.
+
+###
+
+When correlated gene pathways matter and sample size limits pure lasso selection, the elastic-net penalty $\alpha |\beta_{kj}| + (1 - \alpha)\beta_{kj}^2$ (`0 < alpha < 1` in **glmnet**) blends $L_1$ sparsity with $L_2$ averaging so correlated pathway genes enter or leave the classifier together.
+
+### Exercise 8
+
+Inspect the molecular signature behind Nearest Shrunken Centroids at `delta = 4.5`. Replace the code in the working chunk to extract the shrunken contrast matrix $d'_{kj}$ at `delta = 4.5`, filter to active genes, compute `max_contrast` ($\max_k |d'_{kj}|$), and print the top `10` genes sorted by `max_contrast` with `BL`, `EWS`, `NB`, `RMS`, and `max_contrast` rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-8
+#| echo: false
+learnr2::question(
+  "Inspect the molecular signature behind Nearest Shrunken Centroids at delta = 4.5. Replace the code in the working chunk to extract the shrunken contrast matrix d'_kj at delta = 4.5, filter to active genes, compute max_contrast (max_k |d'_kj|), and print the top 10 genes sorted by max_contrast with BL, EWS, NB, RMS, and max_contrast rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-8-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+levs <- levels(y_tr)
+n_k <- as.numeric(table(y_tr))
+xbar <- colMeans(x_tr)
+xbar_k <- sapply(levs, \(cl) colMeans(x_tr[y_tr == cl, , drop = FALSE]))
+ss_w <- rowSums(sapply(levs, \(cl) {
+  colSums(sweep(x_tr[y_tr == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+}))
+s_scale <- sqrt(ss_w / (nrow(x_tr) - length(levs)))
+s_scale <- s_scale + median(s_scale)
+d_kj <- sweep(xbar_k, 1, xbar, "-") / outer(s_scale, sqrt(1 / n_k - 1 / nrow(x_tr)))
+d_shrunk <- sign(d_kj) * pmax(abs(d_kj) - 4.5, 0)
+colnames(d_shrunk) <- levs
+
+as_tibble(d_shrunk, rownames = "gene") |>
+  mutate(max_contrast = pmax(abs(BL), abs(EWS), abs(NB), abs(RMS))) |>
+  filter(max_contrast > 0) |>
+  arrange(desc(max_contrast)) |>
+  mutate(across(where(is.numeric), ~ round(.x, 2))) |>
+  slice_head(n = 10)
+```
+
+###
+
+Every gene in the `37`-gene panel (`11` `BL`, `10` `EWS`, `5` `NB`, and `11` `RMS` markers) has a nonzero contrast in exactly one tumor class! Clones `g1389` (`3.09`), `g2050` (`-2.69`), and `g246` (`2.64`) distinguish Ewing sarcoma, while `g1955` (`2.60`) and `g187` (`2.55`) mark rhabdomyosarcoma with all three competing class contrasts shrunk cleanly to `0`.
+
+### Exercise 9
+
+Make a rough line-and-point plot of Nearest Shrunken Centroids `Training`, `8-Fold CV`, and `Test` misclassification rates across `delta` in `seq(0, 6, by = 0.25)` using `set.seed(1808)` for the `8` stratified folds. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-9
+#| echo: false
+learnr2::question(
+  "Make a rough line-and-point plot of Nearest Shrunken Centroids Training, 8-Fold CV, and Test misclassification rates across delta in seq(0, 6, by = 0.25) using set.seed(1808) for the 8 stratified folds. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-9-answer
+#| echo: true
+#| fig-alt: "Line-and-point chart of Training, 8-Fold CV, and Test misclassification error rates across soft-thresholding parameter delta from 0 to 6. Test error drops from 0.25 at delta = 0 to 0.05 between delta = 1 and 4.25, hits 0.00 between delta = 4.5 and 5.0, and climbs steeply to 0.45 at delta = 6.0."
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+levs <- levels(y_tr)
+
+fit_nsc <- function(x, y) {
+  n_k <- as.numeric(table(y))
+  xbar <- colMeans(x)
+  xbar_k <- sapply(levels(y), \(cl) colMeans(x[y == cl, , drop = FALSE]))
+  ss_w <- rowSums(sapply(levels(y), \(cl) {
+    colSums(sweep(x[y == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+  }))
+  s_scale <- sqrt(ss_w / (nrow(x) - nlevels(y)))
+  s_scale <- s_scale + median(s_scale)
+  denom <- outer(s_scale, sqrt(1 / n_k - 1 / nrow(x)))
+  list(
+    xbar = xbar, s_scale = s_scale, denom = denom,
+    pi_k = n_k / nrow(x), d_kj = (xbar_k - xbar) / denom, levs = levels(y)
+  )
+}
+
+predict_nsc <- function(fit, x_new, delta) {
+  d_prime <- sign(fit$d_kj) * pmax(abs(fit$d_kj) - delta, 0)
+  xbar_prime <- fit$xbar + fit$denom * d_prime
+  inv_var <- 1 / (fit$s_scale^2)
+  scores <- sweep(
+    x_new %*% (2 * xbar_prime * inv_var),
+    2, -colSums((xbar_prime^2) * inv_var) + 2 * log(fit$pi_k), "+"
+  )
+  list(
+    preds = factor(fit$levs[max.col(scores, ties.method = "first")], levels = fit$levs),
+    active_genes = sum(rowSums(abs(d_prime) > 0) > 0)
+  )
+}
+
+set.seed(1808)
+fold_id <- integer(length(y_tr))
+for (cl in levs) {
+  idx <- which(y_tr == cl)
+  fold_id[idx] <- sample(rep(1:8, length.out = length(idx)))
+}
+
+full_fit <- fit_nsc(x_tr, y_tr)
+cv_fits <- lapply(1:8, \(f) fit_nsc(x_tr[fold_id != f, ], y_tr[fold_id != f]))
+
+map_dfr(seq(0, 6, by = 0.25), \(del) {
+  tr_out <- predict_nsc(full_fit, x_tr, del)
+  te_out <- predict_nsc(full_fit, srbct$x_test, del)
+  cv_preds <- factor(character(length(y_tr)), levels = levs)
+  for (f in 1:8) {
+    cv_preds[fold_id == f] <- predict_nsc(cv_fits[[f]], x_tr[fold_id == f, , drop = FALSE], del)$preds
+  }
+  tibble(
+    delta = del,
+    Training = mean(tr_out$preds != y_tr),
+    `8-Fold CV` = mean(cv_preds != y_tr),
+    Test = mean(te_out$preds != srbct$y_test)
+  )
+}) |>
+  pivot_longer(-delta, names_to = "split", values_to = "error_rate") |>
+  ggplot(aes(x = delta, y = error_rate, color = split)) +
+  geom_line() +
+  geom_point()
+```
+
+###
+
+All three curves trace a classic regularization trough: high variance from `2,308` noisy genes inflates test error on the left (`delta < 1`), aggressive shrinkage holds error near zero across a wide plateau (`delta` between `1` and `5`), and severe bias spikes error on the right (`delta > 5`) once informative subtype genes are zeroed out.
+
+### Exercise 10
+
+Polish that regularization curve into a publication-ready figure. Add a secondary top horizontal axis displaying the surviving active gene count at integer `delta` values (`0` through `6`), mark `delta = 4.5` (`37` active genes, `0%` test error) with a dashed vertical line and callout annotation, format the vertical axis as percentages (`scales::label_percent()`), label legend series `"Training (n = 63)"`, `"8-Fold Stratified CV"`, and `"Held-Out Test (n = 20)"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `98.4%` gene reduction and `0.0%` test error, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-10
+#| echo: false
+learnr2::question(
+  "Polish that regularization curve into a publication-ready figure. Add a secondary top horizontal axis displaying the surviving active gene count at integer delta values (0 through 6), mark delta = 4.5 (37 active genes, 0% test error) with a dashed vertical line and callout annotation, format the vertical axis as percentages (scales::label_percent()), label legend series \"Training (n = 63)\", \"8-Fold Stratified CV\", and \"Held-Out Test (n = 20)\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 98.4% gene reduction and 0.0% test error, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-10-answer
+#| echo: true
+#| fig-alt: "Polished line-and-point chart of Training (n = 63), 8-Fold Stratified CV, and Held-Out Test (n = 20) misclassification percentages across soft-threshold parameter Delta from 0 to 6, paired with a top axis showing surviving active genes declining from 2,308 at Delta = 0 to 10 at Delta = 6. A dashed vertical line at Delta = 4.5 marks 37 surviving active genes (98.4% discarded) where held-out test error drops from 25.0% (5 / 20) to 0.0% (0 / 20)."
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+y_tr <- srbct$y_train
+levs <- levels(y_tr)
+
+fit_nsc <- function(x, y) {
+  n_k <- as.numeric(table(y))
+  xbar <- colMeans(x)
+  xbar_k <- sapply(levels(y), \(cl) colMeans(x[y == cl, , drop = FALSE]))
+  ss_w <- rowSums(sapply(levels(y), \(cl) {
+    colSums(sweep(x[y == cl, , drop = FALSE], 2, xbar_k[, cl])^2)
+  }))
+  s_scale <- sqrt(ss_w / (nrow(x) - nlevels(y)))
+  s_scale <- s_scale + median(s_scale)
+  denom <- outer(s_scale, sqrt(1 / n_k - 1 / nrow(x)))
+  list(
+    xbar = xbar, s_scale = s_scale, denom = denom,
+    pi_k = n_k / nrow(x), d_kj = (xbar_k - xbar) / denom, levs = levels(y)
+  )
+}
+
+predict_nsc <- function(fit, x_new, delta) {
+  d_prime <- sign(fit$d_kj) * pmax(abs(fit$d_kj) - delta, 0)
+  xbar_prime <- fit$xbar + fit$denom * d_prime
+  inv_var <- 1 / (fit$s_scale^2)
+  scores <- sweep(
+    x_new %*% (2 * xbar_prime * inv_var),
+    2, -colSums((xbar_prime^2) * inv_var) + 2 * log(fit$pi_k), "+"
+  )
+  list(
+    preds = factor(fit$levs[max.col(scores, ties.method = "first")], levels = fit$levs),
+    active_genes = sum(rowSums(abs(d_prime) > 0) > 0)
+  )
+}
+
+set.seed(1808)
+fold_id <- integer(length(y_tr))
+for (cl in levs) {
+  idx <- which(y_tr == cl)
+  fold_id[idx] <- sample(rep(1:8, length.out = length(idx)))
+}
+
+full_fit <- fit_nsc(x_tr, y_tr)
+cv_fits <- lapply(1:8, \(f) fit_nsc(x_tr[fold_id != f, ], y_tr[fold_id != f]))
+
+nsc_path <- map_dfr(seq(0, 6, by = 0.25), \(del) {
+  tr_out <- predict_nsc(full_fit, x_tr, del)
+  te_out <- predict_nsc(full_fit, srbct$x_test, del)
+  cv_preds <- factor(character(length(y_tr)), levels = levs)
+  for (f in 1:8) {
+    cv_preds[fold_id == f] <- predict_nsc(cv_fits[[f]], x_tr[fold_id == f, , drop = FALSE], del)$preds
+  }
+  tibble(
+    delta = del,
+    active_genes = tr_out$active_genes,
+    `Training (n = 63)` = mean(tr_out$preds != y_tr),
+    `8-Fold Stratified CV` = mean(cv_preds != y_tr),
+    `Held-Out Test (n = 20)` = mean(te_out$preds != srbct$y_test)
+  )
+})
+
+gene_ticks <- filter(nsc_path, delta %in% 0:6)
+
+nsc_path |>
+  pivot_longer(
+    c(`Training (n = 63)`, `8-Fold Stratified CV`, `Held-Out Test (n = 20)`),
+    names_to = "split",
+    values_to = "error_rate"
+  ) |>
+  ggplot(aes(x = delta, y = error_rate, color = split)) +
+  geom_vline(xintercept = 4.5, linetype = "dashed", color = "grey45") +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2) +
+  annotate(
+    "text",
+    x = 4.35, y = 0.40,
+    label = "Delta = 4.5: 37 active genes\n0% test error (0 / 20)",
+    hjust = 1, size = 3.3, color = "grey25"
+  ) +
+  scale_x_continuous(
+    breaks = 0:6,
+    sec.axis = dup_axis(
+      breaks = gene_ticks$delta,
+      labels = comma(gene_ticks$active_genes),
+      name = "Surviving Active Genes (out of 2,308)"
+    )
+  ) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Nearest Shrunken Centroids Error Across Shrinkage Thresholds",
+    subtitle = "Soft-thresholding at Delta = 4.5 discards 98.4% of genes (37 active) and cuts\nheld-out test error from 25.0% (5 / 20) to 0.0% (0 / 20)",
+    x = "Soft-Threshold Shrinkage Parameter (Delta)",
+    y = "Misclassification Rate",
+    color = NULL,
+    caption = "Source: Khan et al. (2001) pediatric SRBCT microarray benchmark (63 training, 20 test tumors)"
+  )
+```
+
+###
+
+Displaying the surviving active gene count along the top axis shows why clinical translation favors sparse regularization: pathologists can design an inexpensive `37`-gene targeted assay rather than profiling `2,308` cDNA clones on every biopsy.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The line-and-point chart plots misclassification rates for the `63` training tumors, `8`-fold stratified cross-validation, and `20` held-out test tumors across soft-thresholding values $\Delta$ from `0` to `6`, alongside the surviving active gene count on the top axis. Without shrinkage at $\Delta = 0$, all `2,308` genes stay active and held-out test error is `25.0%` (`5 / 20`), whereas soft-thresholding at $\Delta = 4.5$ discards `98.4%` of the genes (`37` surviving) and cuts test error to `0.0%` (`0 / 20`) before error rises steeply past $\Delta = 5$.
+
+###
+
+Sparse classifiers pick a compact predictive subset, whereas biological discovery studies ask a distinct statistical question: *which* of the $M = 2,308$ genes differ reliably across tumor groups while controlling false alarms?
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add nearest shrunken centroids tumor classification
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: shrinking-centroids-for-tumor-classification-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add nearest shrunken centroids tumor classification\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+high-dimensional $ git log --oneline -3
+f4a9c12 Add nearest shrunken centroids tumor classification
+b81e304 Initial setup
+```
+
+###
+
+Moving from joint classification to feature-by-feature inference shifts the statistical target from misclassification loss to multiple hypothesis testing across $M = 2,308$ genes.
+
+## Controlling false discoveries across genes
+
+When investigators test $M = 2,308$ genes one at a time, naive significance cutoffs flood candidate gene lists with false positives while classical Bonferroni corrections miss hundreds of genuine biological signals. This section tests Ewing sarcoma (`EWS`, `23` training tumors) against the remaining `40` pediatric tumors across all `2,308` genes, contrasting Family-Wise Error Rate (`FWER`) control, Benjamini-Hochberg False Discovery Rate (`FDR`) control, and distribution-free permutation plug-in estimation.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that reads `data/srbct.rds`, computes the pooled two-sample $t$-statistic $t_j = (\bar{x}_{\text{EWS},j} - \bar{x}_{\text{Other},j}) / \text{se}_j$ (`df = 61`) and exact two-sided $t$-distribution nominal $p$-value across all $M = 2,308$ genes on `x_train`, and prints the top `10` genes ranked by $|t_j|$ with `gene`, `mean_ews`, `mean_other`, `t_stat` (rounded to `2` decimal places), and `p_sci` (`formatC(p_value, format = "e", digits = 2)`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/srbct.rds, computes the pooled two-sample t-statistic t_j = (mean_ews - mean_other) / se_j (df = 61) and exact two-sided t-distribution nominal p-value across all M = 2,308 genes on x_train, and prints the top 10 genes ranked by |t_j| with gene, mean_ews, mean_other, t_stat (rounded to 2 decimal places), and p_sci (formatC(p_value, format = \"e\", digits = 2)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-1-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+ss_ews <- colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2)
+ss_oth <- colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+s_pool <- sqrt((ss_ews + ss_oth) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+
+tibble(
+  gene = colnames(x_tr),
+  mean_ews = round(mean_ews, 2),
+  mean_other = round(mean_oth, 2),
+  t_stat = round(t_obs, 2),
+  p_sci = formatC(p_obs, format = "e", digits = 2)
+) |>
+  arrange(desc(abs(t_stat))) |>
+  slice_head(n = 10)
+```
+
+###
+
+Clones `g1954` ($t = 13.80$), `g246` ($t = 13.69$), `g1389` ($t = 13.42$), and repressed clone `g2050` ($t = -12.26$) match the exact Ewing sarcoma markers selected by Nearest Shrunken Centroids in the first section. Their nominal $p$-values reach $10^{-18}$ to $10^{-20}$, far beyond chance variation, whereas hundreds of weaker genes sit near the boundary between true differential expression and sampling noise.
+
+### Exercise 2
+
+Audit what happens under naive unadjusted testing versus Bonferroni Family-Wise Error Rate (`FWER`) control using **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)**'s `p.adjust()`. Replace the code in the working chunk to return a one-row summary tibble across all $M = 2,308$ genes with `genes` (`2308`), `null_exp_05` (expected false positives $2308 \times 0.05$ under a complete null, rounded to `1` place), `null_fwer` ($1 - (1 - 0.05)^{2308}$, rounded to `4` places), `unadj_05` (count with $p_j < 0.05$), `unadj_01` (count with $p_j < 0.01$), and `bonf_05` (count with `p.adjust(p_obs, "bonferroni") < 0.05`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-2
+#| echo: false
+learnr2::question(
+  "Audit what happens under naive unadjusted testing versus Bonferroni Family-Wise Error Rate (FWER) control using p.adjust(). Replace the code in the working chunk to return a one-row summary tibble across all M = 2,308 genes with genes (2308), null_exp_05 (expected false positives 2308 * 0.05 under a complete null, rounded to 1 place), null_fwer (1 - (1 - 0.05)^2308, rounded to 4 places), unadj_05 (count with p_j < 0.05), unadj_01 (count with p_j < 0.01), and bonf_05 (count with p.adjust(p_obs, \"bonferroni\") < 0.05). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-2-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+M <- ncol(x_tr)
+
+tibble(
+  genes = M,
+  null_exp_05 = round(M * 0.05, 1),
+  null_fwer = round(1 - (1 - 0.05)^M, 4),
+  unadj_05 = sum(p_obs < 0.05),
+  unadj_01 = sum(p_obs < 0.01),
+  bonf_05 = sum(p.adjust(p_obs, "bonferroni") < 0.05)
+)
+```
+
+###
+
+Even if zero genes differed between `EWS` and other tumors, testing `2,308` independent null genes at $p < 0.05$ would flag `115.4` false positives on average and guarantee at least one false alarm (`null_fwer = 1`). Bonferroni guarantees $\Pr(V \ge 1) \le 0.05$ by demanding $p_j < 0.05 / 2,308 = 2.17 \times 10^{-5}$, shrinking the `654` nominally significant genes all the way down to `65`.
+
+### Exercise 3
+
+Evaluate Benjamini-Hochberg (`BH`) False Discovery Rate control (`p.adjust(p_obs, method = "BH")`) across target `FDR` levels `target_fdr` in `c(0.01, 0.05, 0.10, 0.15)`. Replace the code in the working chunk to return `target_fdr`, `discoveries` (rejected gene count $R$), `max_p_cutoff` (largest rejected nominal $p$-value, rounded to `5` decimal places), `min_abs_t` (smallest rejected $|t_j|$, rounded to `2` places), and `expected_false_cap` (`round(target_fdr * discoveries, 1)`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-3
+#| echo: false
+learnr2::question(
+  "Evaluate Benjamini-Hochberg (BH) False Discovery Rate control (p.adjust(p_obs, method = \"BH\")) across target FDR levels target_fdr in c(0.01, 0.05, 0.10, 0.15). Replace the code in the working chunk to return target_fdr, discoveries (rejected gene count R), max_p_cutoff (largest rejected nominal p-value, rounded to 5 decimal places), min_abs_t (smallest rejected |t_j|, rounded to 2 places), and expected_false_cap (round(target_fdr * discoveries, 1)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-3-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+p_bh <- p.adjust(p_obs, method = "BH")
+
+map_dfr(c(0.01, 0.05, 0.10, 0.15), \(q) {
+  keep <- p_bh <= q
+  tibble(
+    target_fdr = q,
+    discoveries = sum(keep),
+    max_p_cutoff = round(max(p_obs[keep]), 5),
+    min_abs_t = round(min(abs(t_obs[keep])), 2),
+    expected_false_cap = round(q * sum(keep), 1)
+  )
+})
+```
+
+###
+
+Instead of trying to prevent even a single false alarm across the entire chip, Benjamini-Hochberg bounds the *expected false proportion* $\text{FDR} = E(V / R) \le (M_0 / M) q \le q$ among rejected genes. At $q = 0.05$, `BH` identifies `346` Ewing sarcoma genes ($p \le 0.00742$, $|t_j| \ge 2.77$, with at most `17.3` expected false positives on average) — over five times the `65` genes retained by Bonferroni!
+
+### Exercise 4
+
+Verify the Benjamini-Hochberg step-up rule directly from sorted nominal $p$-values $p_{(1)} \le \dots \le p_{(2308)}$ at $\alpha = 0.05$, finding $L = \max\{j : p_{(j)} \le 0.05 \cdot j / 2308\}$. Replace the code in the working chunk to return `rank_L`, `step_up_p_cutoff` (`round(p_sorted[L], 5)`), `p_adjust_count`, and logical `exact_match` comparing `rank_L` against `sum(p.adjust(p_obs, "BH") <= 0.05)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-4
+#| echo: false
+learnr2::question(
+  "Verify the Benjamini-Hochberg step-up rule directly from sorted nominal p-values p_(1) <= ... <= p_(2308) at alpha = 0.05, finding L = max{j : p_(j) <= 0.05 * j / 2308}. Replace the code in the working chunk to return rank_L, step_up_p_cutoff (round(p_sorted[L], 5)), p_adjust_count, and logical exact_match comparing rank_L against sum(p.adjust(p_obs, \"BH\") <= 0.05). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-4-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+
+M <- ncol(x_tr)
+p_sorted <- sort(p_obs)
+L_05 <- max(which(p_sorted <= 0.05 * seq_len(M) / M))
+
+tibble(
+  rank_L = L_05,
+  step_up_p_cutoff = round(p_sorted[L_05], 5),
+  p_adjust_count = sum(p.adjust(p_obs, "BH") <= 0.05),
+  exact_match = (L_05 == sum(p.adjust(p_obs, "BH") <= 0.05))
+)
+```
+
+###
+
+Because `BH` scales the allowable $p$-value linearly with rank ($0.05 \times j / 2,308$), rank `1` faces the Bonferroni hurdle ($2.17 \times 10^{-5}$) while rank `346` faces an adaptive hurdle $346$ times larger ($0.05 \times 346 / 2,308 = 0.00750 \ge 0.00742$). Every gene up to the *last* crossing point $L = 346$ is called significant.
+
+### Exercise 5
+
+Implement the distribution-free **Plug-in Permutation FDR** estimator without relying on parametric $t$-distribution tails. Using `set.seed(1808)` and `K = 100` random permutations of `is_ews`, compute permuted two-sample $t$-statistics $t_{kj}$ across all `2,308` genes, then evaluate across `cutoff_C` in `c(2.0, 2.5, 3.0, 3.5, 4.0, 4.5)`: `R_obs` ($\sum_j I(|t_j| > C)$), `expected_V` ($\frac{1}{100} \sum_{k,j} I(|t_{kj}| > C)$, rounded to `2` places), `plugin_fdr` (`expected_V / R_obs`, rounded to `4` places), and `max_bh_q` (largest parametric `BH` $q$-value among rejected genes, rounded to `4` places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-5
+#| echo: false
+learnr2::question(
+  "Implement the distribution-free Plug-in Permutation FDR estimator without relying on parametric t-distribution tails. Using set.seed(1808) and K = 100 random permutations of is_ews, compute permuted two-sample t-statistics t_kj across all 2,308 genes, then evaluate across cutoff_C in c(2.0, 2.5, 3.0, 3.5, 4.0, 4.5): R_obs, expected_V (rounded to 2 places), plugin_fdr (expected_V / R_obs, rounded to 4 places), and max_bh_q (largest parametric BH q-value among rejected genes, rounded to 4 places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-5-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_bh <- p.adjust(2 * pt(-abs(t_obs), df = n_ews + n_oth - 2), method = "BH")
+
+set.seed(1808)
+K_perm <- 100
+z_mat <- replicate(K_perm, sample(is_ews))
+m_e <- crossprod(x_tr, z_mat) / n_ews
+m_o <- (colSums(x_tr) - n_ews * m_e) / n_oth
+sp <- sqrt(pmax(colSums(x_tr^2) - n_ews * m_e^2 - n_oth * m_o^2, 1e-12) / (n_ews + n_oth - 2))
+perm_t <- (m_e - m_o) / (sp * sqrt(1 / n_ews + 1 / n_oth))
+
+map_dfr(c(2.0, 2.5, 3.0, 3.5, 4.0, 4.5), \(cut_c) {
+  r_obs <- sum(abs(t_obs) > cut_c)
+  ev_hat <- sum(abs(perm_t) > cut_c) / K_perm
+  tibble(
+    cutoff_C = cut_c,
+    R_obs = r_obs,
+    expected_V = round(ev_hat, 2),
+    plugin_fdr = round(ev_hat / r_obs, 4),
+    max_bh_q = round(max(p_bh[abs(t_obs) > cut_c]), 4)
+  )
+})
+```
+
+###
+
+Notice the tight alignment across all six thresholds: at $C = 3.0$, `276` observed genes exceed $|t_j| > 3.0$ compared to `10.18` genes per label permutation, yielding `plugin_fdr = 0.0369` (`3.69%`) beside parametric `max_bh_q = 0.0319` (`3.19%`). When `BH` is fed pooled permutation $p$-values instead of $t_{61}$ tail probabilities, the plug-in ratio $\widehat{E(V)} / R_{\text{obs}}$ and the `BH` step-up threshold become algebraically identical!
+
+### Exercise 6
+
+Refine the plug-in `FDR` at $C = 3.0$ by estimating the true-null proportion $\hat{\pi}_0 = \hat{M}_0 / M$ via Storey's interquartile rule: find the `25th` and `75th` percentiles `(q25, q75)` of all `230,800` permuted $t$-statistics (`set.seed(1808)`, `K = 100`) and set $\hat{\pi}_0 = \min(\#\{t_j \in (q_{25}, q_{75})\} / (0.5 M), 1)$. Replace the code in the working chunk to return `perm_q25`, `perm_q75`, `pi0_hat` (`3` decimal places), `est_null_genes` (`round(pi0_hat * M)`), `plugin_fdr_C3`, and `pi0_adj_fdr_C3` (`pi0_hat * plugin_fdr_C3`, rounded to `4` places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-6
+#| echo: false
+learnr2::question(
+  "Refine the plug-in FDR at C = 3.0 by estimating the true-null proportion pi0_hat = M0_hat / M via Storey's interquartile rule: find the 25th and 75th percentiles (q25, q75) of all 230,800 permuted t-statistics (set.seed(1808), K = 100) and set pi0_hat = min(sum(t_obs > q25 & t_obs < q75) / (0.5 * M), 1). Replace the code in the working chunk to return perm_q25, perm_q75, pi0_hat (3 decimal places), est_null_genes (round(pi0_hat * M)), plugin_fdr_C3, and pi0_adj_fdr_C3 (pi0_hat * plugin_fdr_C3, rounded to 4 places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-6-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+M <- ncol(x_tr)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+
+set.seed(1808)
+K_perm <- 100
+z_mat <- replicate(K_perm, sample(is_ews))
+m_e <- crossprod(x_tr, z_mat) / n_ews
+m_o <- (colSums(x_tr) - n_ews * m_e) / n_oth
+sp <- sqrt(pmax(colSums(x_tr^2) - n_ews * m_e^2 - n_oth * m_o^2, 1e-12) / (n_ews + n_oth - 2))
+perm_t <- (m_e - m_o) / (sp * sqrt(1 / n_ews + 1 / n_oth))
+
+q_bounds <- quantile(as.vector(perm_t), probs = c(0.25, 0.75))
+pi0_hat <- min(sum(t_obs > q_bounds[1] & t_obs < q_bounds[2]) / (0.5 * M), 1)
+ev_3 <- sum(abs(perm_t) > 3.0) / K_perm
+r_3 <- sum(abs(t_obs) > 3.0)
+
+tibble(
+  perm_q25 = round(unname(q_bounds[1]), 3),
+  perm_q75 = round(unname(q_bounds[2]), 3),
+  pi0_hat = round(pi0_hat, 3),
+  est_null_genes = round(pi0_hat * M),
+  plugin_fdr_C3 = round(ev_3 / r_3, 4),
+  pi0_adj_fdr_C3 = round(pi0_hat * (ev_3 / r_3), 4)
+)
+```
+
+###
+
+Permuting sample labels forces all $M = 2,308$ genes into the null hypothesis, whereas the central interquartile comparison estimates that only $\hat{\pi}_0 = 0.587$ (`1,355` of `2,308` genes) are genuinely null. Multiplying the conservative plug-in estimate (`0.0369`) by $\hat{\pi}_0$ lowers the estimated false discovery rate among the `276` genes at $|t_j| > 3.0$ to `0.0217` (`2.17%`).
+
+### Exercise 7
+
+Check whether differential expression among the `346` Benjamini-Hochberg discoveries (`q <= 0.05`) is symmetric between up-regulated (`t_stat > 0`) and down-regulated (`t_stat < 0`) Ewing sarcoma genes. Replace the code in the working chunk to summarize `n_genes`, `median_abs_t`, and `max_abs_t` (rounded to `2` decimal places) grouped by `direction` (`"Over-expressed in EWS (t > 0)"` versus `"Under-expressed in EWS (t < 0)"`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-7
+#| echo: false
+learnr2::question(
+  "Check whether differential expression among the 346 Benjamini-Hochberg discoveries (q <= 0.05) is symmetric between up-regulated (t_stat > 0) and down-regulated (t_stat < 0) Ewing sarcoma genes. Replace the code in the working chunk to summarize n_genes, median_abs_t, and max_abs_t (rounded to 2 decimal places) grouped by direction (\"Over-expressed in EWS (t > 0)\" versus \"Under-expressed in EWS (t < 0)\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-7-answer
+#| echo: true
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+
+tibble(t_stat = t_obs, q_bh = p.adjust(p_obs, "BH")) |>
+  filter(q_bh <= 0.05) |>
+  mutate(
+    direction = if_else(
+      t_stat > 0,
+      "Over-expressed in EWS (t > 0)",
+      "Under-expressed in EWS (t < 0)"
+    )
+  ) |>
+  summarize(
+    n_genes = n(),
+    median_abs_t = round(median(abs(t_stat)), 2),
+    max_abs_t = round(max(abs(t_stat)), 2),
+    .by = direction
+  )
+```
+
+###
+
+Over-expressed Ewing sarcoma genes outnumber repressed genes `207` to `139` and carry larger median effect sizes (`3.71` versus `3.34`). Significance Analysis of Microarrays (`SAM`) accommodates such biological asymmetry by comparing ordered statistics $t_{(j)}$ against expected permutation order statistics $\tilde{t}_{(j)}$, deriving separate upper and lower cutpoints $C_{\text{hi}}$ and $C_{\text{low}}$ rather than enforcing $|t_j| > C$.
+
+### Exercise 8
+
+In your own words, explain how controlling the False Discovery Rate with Benjamini-Hochberg or permutation plug-in differs from controlling the Family-Wise Error Rate with Bonferroni.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-8
+#| echo: false
+learnr2::question(
+  "In your own words, explain how controlling the False Discovery Rate with Benjamini-Hochberg or permutation plug-in differs from controlling the Family-Wise Error Rate with Bonferroni.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Bonferroni controls the Family-Wise Error Rate — the probability of making even *one* false discovery across all `2,308` genes — by dividing $\alpha$ by `2,308`, which keeps only `65` extreme genes. Benjamini-Hochberg and the permutation plug-in estimator instead bound the expected *proportion* of false positives among rejected genes, discovering `346` genes at a `5%` False Discovery Rate while capping expected false positives near `5%` of the candidate list.
+
+###
+
+Under a two-group mixture of null ($F_0$) and non-null ($F_1$) test statistics, John Storey (`2002`) and Bradley Efron (`2002`) showed that the positive False Discovery Rate (`pFDR`) equals the Bayesian posterior probability $\Pr(\text{null} \mid t_j \in \Gamma)$ that a rejected gene is truly null.
+
+### Exercise 9
+
+Make a rough scatterplot of the smallest `450` ordered two-sided nominal $p$-values $p_{(j)}$ against gene rank $j$ (`1` to `450`), adding the rising Benjamini-Hochberg `5%` threshold line ($0.05 \times j / 2,308$) and a dashed horizontal line at the Bonferroni `5%` threshold ($0.05 / 2,308$). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-9
+#| echo: false
+learnr2::question(
+  "Make a rough scatterplot of the smallest 450 ordered two-sided nominal p-values p_(j) against gene rank j (1 to 450), adding the rising Benjamini-Hochberg 5% threshold line (0.05 * j / 2,308) and a dashed horizontal line at the Bonferroni 5% threshold (0.05 / 2,308). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-9-answer
+#| echo: true
+#| fig-alt: "Scatterplot of the smallest 450 ordered two-sided nominal p-values against gene rank from 1 to 450, overlaid with a rising blue Benjamini-Hochberg 5% line of slope 0.05 / 2,308 and a near-zero red dashed horizontal Bonferroni line at 0.05 / 2,308. The empirical p-value curve stays well below the rising BH line until crossing it at rank 346."
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+M <- ncol(x_tr)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+
+tibble(p_val = sort(p_obs)) |>
+  mutate(rank = row_number(), bh_line = 0.05 * rank / M) |>
+  filter(rank <= 450) |>
+  ggplot(aes(x = rank, y = p_val)) +
+  geom_point(size = 1.2) +
+  geom_line(aes(y = bh_line), color = "steelblue", linewidth = 0.9) +
+  geom_hline(yintercept = 0.05 / M, linetype = "dashed", color = "firebrick")
+```
+
+###
+
+Plotting $p_{(j)}$ against rank $j$ exposes the massive geometric gap between the two criteria: the flat Bonferroni threshold hugs zero at $2.17 \times 10^{-5}$, whereas the sloped `BH` line rises linearly and meets the empirical $p$-value curve cleanly at rank `346`.
+
+### Exercise 10
+
+Polish that ordered $p$-value figure into a publication-ready graphic. Color the `450` ranked genes by discovery status (`"Bonferroni FWER <= 5% (65)"`, `"BH FDR <= 5% Only (281)"`, and `"Above 5% FDR Cutoff"`), draw the `BH` slope line ($0.05 \times j / 2,308$), horizontal dotted Bonferroni line ($0.05 / 2,308$), and vertical dashed cutoff line at rank `346` with an annotation citing `p = 0.00742`, format vertical ticks to `3` decimal places (`scales::label_number(accuracy = 0.001)`), apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle comparing `346` `BH` discoveries against `65` Bonferroni discoveries, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-10
+#| echo: false
+learnr2::question(
+  "Polish that ordered p-value figure into a publication-ready graphic. Color the 450 ranked genes by discovery status (\"Bonferroni FWER <= 5% (65)\", \"BH FDR <= 5% Only (281)\", and \"Above 5% FDR Cutoff\"), draw the BH slope line (0.05 * j / 2,308), horizontal dotted Bonferroni line (0.05 / 2,308), and vertical dashed cutoff line at rank 346 with an annotation citing p = 0.00742, format vertical ticks to 3 decimal places (scales::label_number(accuracy = 0.001)), apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle comparing 346 BH discoveries against 65 Bonferroni discoveries, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-10-answer
+#| echo: true
+#| fig-alt: "Polished scatterplot of the top 450 ordered two-sided p-values across 2,308 SRBCT genes comparing 23 EWS tumors against 40 other pediatric tumors. Points are colored into 65 Bonferroni FWER <= 5% genes near zero, 281 additional Benjamini-Hochberg FDR <= 5% genes curving upward to meet the dashed BH slope line at rank 346 (p = 0.00742), and 104 non-significant genes rising steeply above the BH threshold past rank 346."
+srbct <- readRDS("data/srbct.rds")
+x_tr <- srbct$x_train
+is_ews <- srbct$y_train == "EWS"
+n_ews <- sum(is_ews)
+n_oth <- sum(!is_ews)
+M <- ncol(x_tr)
+
+mean_ews <- colMeans(x_tr[is_ews, ])
+mean_oth <- colMeans(x_tr[!is_ews, ])
+s_pool <- sqrt((
+  colSums(sweep(x_tr[is_ews, ], 2, mean_ews)^2) +
+    colSums(sweep(x_tr[!is_ews, ], 2, mean_oth)^2)
+) / (n_ews + n_oth - 2))
+t_obs <- (mean_ews - mean_oth) / (s_pool * sqrt(1 / n_ews + 1 / n_oth))
+p_obs <- 2 * pt(-abs(t_obs), df = n_ews + n_oth - 2)
+
+tibble(p_val = sort(p_obs)) |>
+  mutate(
+    rank = row_number(),
+    q_bh = p.adjust(p_val, "BH"),
+    p_bonf = p.adjust(p_val, "bonferroni"),
+    tier = case_when(
+      p_bonf <= 0.05 ~ "Bonferroni FWER <= 5% (65)",
+      q_bh <= 0.05 ~ "BH FDR <= 5% Only (281)",
+      TRUE ~ "Above 5% FDR Cutoff"
+    ) |>
+      factor(levels = c(
+        "Bonferroni FWER <= 5% (65)",
+        "BH FDR <= 5% Only (281)",
+        "Above 5% FDR Cutoff"
+      ))
+  ) |>
+  filter(rank <= 450) |>
+  ggplot(aes(x = rank, y = p_val)) +
+  geom_point(aes(color = tier), size = 1.5, alpha = 0.85) +
+  geom_abline(
+    intercept = 0, slope = 0.05 / M,
+    linetype = "dashed", linewidth = 0.8, color = "grey25"
+  ) +
+  geom_hline(
+    yintercept = 0.05 / M,
+    linetype = "dotted", linewidth = 0.8, color = "grey40"
+  ) +
+  geom_vline(xintercept = 346, linetype = "dashed", color = "grey55") +
+  annotate(
+    "text",
+    x = 338, y = 0.016,
+    label = "BH 5% cutoff (rank 346,\np = 0.00742)",
+    hjust = 1, size = 3.3, color = "grey25"
+  ) +
+  scale_y_continuous(labels = label_number(accuracy = 0.001)) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Ordered Two-Sample Gene P-Values and Multiple-Testing Cutoffs",
+    subtitle = "Benjamini-Hochberg at 5% FDR identifies 346 Ewing sarcoma genes (65 + 281),\nover five times the 65 genes retained by Bonferroni FWER control",
+    x = "Gene Rank Ordered by Ascending P-Value (Top 450 of 2,308)",
+    y = "Two-Sided Nominal P-Value",
+    color = NULL,
+    caption = "Source: Khan et al. (2001) SRBCT training set (23 EWS vs. 40 other pediatric tumors)"
+  )
+```
+
+###
+
+Notice why `346` genes pass `5%` `FDR` in marginal testing while Nearest Shrunken Centroids needed only `10` `EWS` genes (`37` total across four classes) for `0%` test classification error: dozens of co-expressed Ewing sarcoma pathway genes carry genuine biological differences yet provide redundant predictive signal once the top `10` markers are included!
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: controlling-false-discoveries-across-genes-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The scatterplot displays the smallest `450` two-sided nominal $p$-values out of `2,308` genes comparing `23` Ewing sarcoma tumors against `40` other pediatric tumors, ordered from rank `1` to `450`. Only `65` genes sit below the near-zero dotted Bonferroni `5%` line, whereas an additional `281` genes (`346` total) lie below the rising dashed Benjamini-Hochberg `5%` False Discovery Rate line up to the crossing point at rank `346` (`p = 0.00742`).
+
+###
+
+Pairing sparse $L_1$ prediction with False Discovery Rate screening gives high-dimensional analysts both tools needed in modern genomics: minimal marker panels for clinical diagnosis and calibrated discovery lists for biological follow-up.
+
+## Summary
+
+This tutorial covered Chapter 18: High-Dimensional Problems from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned why classical unregularized classifiers fail when predictors outnumber samples, how nearest shrunken centroids and $L_1$-penalized multinomial regression isolate diagnostic markers across `2,308` cDNA genes in `83` pediatric tumors, and how permutation nulls and the Benjamini-Hochberg rule bound false discovery rates across `2,308` simultaneous hypothesis tests.
+
+For the foundational primary papers behind these methods and data, read Robert Tibshirani, Trevor Hastie, Balasubramanian Narasimhan, and Gilbert Chu's [*Diagnosis of multiple cancer types by shrunken centroids of gene expression*](https://doi.org/10.1073/pnas.082099299) in *Proceedings of the National Academy of Sciences*, Yoav Benjamini and Yosef Hochberg's [*Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing*](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) in *Journal of the Royal Statistical Society: Series B*, and Javed Khan and coauthors' pediatric tumor study [*Classification and diagnostic prediction of cancers using gene expression profiling and artificial neural networks*](https://doi.org/10.1038/89044) in *Nature Medicine*.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/high-dimensional/blob/main/analysis.qmd`.
+
+###
+
+Your completed report pairs a `37`-gene Nearest Shrunken Centroids diagnostic classifier (`0 / 20` held-out test errors versus `5 / 20` for unshrunken Diagonal `LDA` and `4 / 20` for `2,308`-gene Multinomial Ridge) with a `2,308`-gene Ewing sarcoma False Discovery Rate analysis (`346` discoveries at `5%` `BH` `FDR` versus `65` under Bonferroni).
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/high-dimensional/`.
+
+###
+
+Across every $p \gg N$ problem — from gene-expression microarrays and mass spectrometry to wide text corpora — disciplined regularization and calibrated multiple testing separate reproducible structure from high-dimensional noise.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "high-dimensional")
+```

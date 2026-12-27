@@ -1,0 +1,47 @@
+Package: hastie.esl
+Title: Tutorials for The Elements of Statistical Learning
+Version: 0.1.0
+Authors@R:
+    c(
+    person(given = "David",
+           family = "Kane",
+           role = c("aut", "cre", "cph"),
+           email = "dave.kane@gmail.com",
+           comment = c(ORCID = "0000-0002-6660-3934")))
+Description: Collection of tutorials, one per chapter, accompanying 'The Elements of Statistical Learning: Data Mining, Inference, and Prediction' (2nd edition, 2009) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. Students work through supervised and unsupervised statistical learning, shrinkage and basis expansions, kernel smoothing, cross-validation and bootstrap inference, generalized additive models, trees, boosting, neural networks, support vector machines, random forests, ensembles, graphical models, and high-dimensional inference in R, using AI to build an analysis in their own Quarto document. Built with the 'learnr2' package.
+Depends: R (>= 4.1.0)
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Config/testthat/edition: 3
+BugReports: https://github.com/learnr2-tutorials/hastie.esl/issues
+URL: https://learnr2-tutorials.github.io/hastie.esl/, https://github.com/learnr2-tutorials/hastie.esl
+Imports:
+    learnr2
+Suggests:
+    FNN,
+    MASS,
+    boot,
+    broom,
+    class,
+    cluster,
+    e1071,
+    earth,
+    fastICA,
+    glmnet,
+    igraph,
+    kernlab,
+    knitr,
+    mgcv,
+    nnet,
+    quarto,
+    randomForest,
+    rpart,
+    scales,
+    splines,
+    testthat,
+    tidyverse,
+    xgboost
+SystemRequirements: Quarto command line tool
+    (https://github.com/quarto-dev/quarto-cli).
+Config/roxygen2/version: 8.1.2

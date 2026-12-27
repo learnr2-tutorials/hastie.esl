@@ -1,0 +1,1052 @@
+---
+title: "Introduction"
+subtitle: "Supervised classification, regression, and unsupervised structure through email spam filtering and prostate cancer risk."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 1
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(broom)
+library(scales)
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers Chapter 1: Introduction from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how statistical learning distinguishes supervised classification, quantitative regression, and unsupervised discovery by auditing token-based spam filters on `4,601` emails and modeling log prostate-specific antigen across `97` surgical patients. Open this tutorial in Chrome or Edge so you can record spoken answers.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `introduction`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Introduction"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named introduction. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Introduction\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Statistical learning splits into *supervised learning*, where observed outcomes guide prediction on new cases, and *unsupervised learning*, where only input features are measured and the goal is to uncover clusters or low-dimensional structure. Within supervised tasks, categorical outcomes define *classification* problems while quantitative outcomes define *regression* problems.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, broom, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(broom)
+library(scales)
+```
+
+###
+
+Loading **tidyverse** attaches **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for data import, transformation, and graphics. In larger statistical learning pipelines, **[tidymodels](https://www.tidymodels.org/)** and **[mlr3](https://mlr3.mlr-org.com/)** wrap specialized modeling engines behind unified resampling interfaces.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `introduction` repo.
+
+In the bash Terminal, run `ls`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the introduction repo. In the bash Terminal, run ls. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+introduction $ ls
+analysis.html  analysis.qmd  data
+```
+
+###
+
+Modern statistical learning grew out of four benchmark domains highlighted in Chapter 1: personalized email spam filtering, clinical risk prediction, `16`-by-`16` grayscale postal digit recognition across `10` classes, and `6,830`-gene cDNA cancer microarrays across `64` tumors. Those benchmarks span tall tables with thousands of rows and wide tables where features outnumber observations by a hundred to one.
+
+### Exercise 4
+
+In the R Terminal, run `?lm`. CP/CR.
+
+```{r}
+#| label: introduction-4
+#| echo: false
+learnr2::question(
+  "In the R Terminal, run ?lm. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+Description:
+
+     'lm' is used to fit linear models, including multivariate ones.
+     It can be used to carry out regression, single stratum analysis of
+     variance and analysis of covariance (although 'aov' may provide a
+     more convenient interface for these).
+
+Usage:
+
+     lm(formula, data, subset, weights, na.action,
+        method = "qr", model = TRUE, x = FALSE, y = FALSE, qr = TRUE,
+        singular.ok = TRUE, contrasts = NULL, offset, ...)
+```
+
+###
+
+Base R's **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** package fits classical linear models by QR decomposition on a training subset (`subset`), providing the baseline learner against which penalized, kernel, and tree methods are judged.
+
+## Classifying email spam from token frequencies
+
+Engineers at Hewlett-Packard Labs recorded `57` word, character, and capital-letter frequency features across `4,601` emails to build an automatic junk-mail detector. This section audits which tokens separate spam from legitimate mail and why simple two-word rules struggle with false positives.
+
+### Exercise 1
+
+Download `spam.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-1
+#| echo: false
+learnr2::question(
+  "Download spam.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/spam.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+introduction $ ls data
+spam.csv
+```
+
+###
+
+Donor George Forman assembled `spam.csv` at Hewlett-Packard Labs in Palo Alto in `1999` by combining filed junk messages from postmasters with his own work and personal inbox. That provenance matters: tokens tied to one person's workplace behave very differently from universal spam markers.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/spam.csv` without column-type messages and prints the tibble directly (not `glimpse()`, since there are `59` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/spam.csv without column-type messages and prints the tibble directly (not glimpse(), since there are 59 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-2-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE)
+```
+
+###
+
+The first `48` columns record percentages (`0` to `100`) of words matching specific terms, followed by `6` punctuation percentages (`charSemicolon` through `charHash`), `3` capital-letter run-length summaries, binary `spam` (`1` for spam, `0` for email), and the official benchmark split `test` (`0` for train, `1` for test).
+
+### Exercise 3
+
+Replace the code in that chunk to summarize `n_messages`, `spam_count`, `spam_share`, `train_n` (`test == 0`), and `test_n` (`test == 1`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-3
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to summarize n_messages, spam_count, spam_share, train_n (test == 0), and test_n (test == 1). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-3-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  summarize(
+    n_messages = n(),
+    spam_count = sum(spam == 1),
+    spam_share = mean(spam == 1),
+    train_n = sum(test == 0),
+    test_n = sum(test == 1)
+  )
+```
+
+###
+
+Across all `4,601` messages, `1,813` (`39.4%`) are spam, partitioned into `3,065` training emails and `1,536` held-out test emails. Keeping a fixed `1,536`-email test split lets Chapters 9, 10, 15, and 16 benchmark trees, additive models, boosting, and random forests on identical unseen messages.
+
+### Exercise 4
+
+Replace the code in that chunk to compute the mean frequency of `george`, `you`, `your`, `hp`, `free`, `hpl`, `charExclamation`, `our`, `re`, `edu`, and `remove` grouped by message type (`"Spam"` vs `"Email"`), rounded to `2` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to compute the mean frequency of george, you, your, hp, free, hpl, charExclamation, our, re, edu, and remove grouped by message type (\"Spam\" vs \"Email\"), rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-4-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  mutate(message_type = if_else(spam == 1, "Spam", "Email")) |>
+  summarize(
+    across(
+      c(george, you, your, hp, free, hpl, charExclamation, our, re, edu, remove),
+      ~ round(mean(.x), 2)
+    ),
+    .by = message_type
+  )
+```
+
+###
+
+Legitimate messages average `1.27%` for `george` and `0.90%` for `hp` versus `0.00%` and `0.02%` in spam, whereas spam averages `0.52%` for `free`, `0.51%` for exclamation marks, and `0.28%` for `remove`. A general-purpose filter deployed outside George Forman's Hewlett-Packard inbox would have to drop `george`, `hp`, and `hpl` or misclassify outsiders' legitimate mail.
+
+### Exercise 5
+
+Describe what this summary table shows.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-5
+#| echo: false
+learnr2::question(
+  "Describe what this summary table shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The two-row table compares average word and character percentages between Spam and legitimate Email across eleven discriminating tokens. Promotional cues like `you` (`2.26%` vs `1.27%`), `your` (`1.38%` vs `0.44%`), `free` (`0.52%` vs `0.07%`), and `remove` (`0.28%` vs `0.01%`) appear much more often in spam, while `george` (`1.27%`), `hp` (`0.90%`), `re` (`0.42%`), and `edu` (`0.29%`) mark legitimate mail.
+
+###
+
+Notice that even `george` is not present in every legitimate email: an average of `1.27%` reflects bursts in personal correspondence alongside many legitimate messages with zero occurrences.
+
+### Exercise 6
+
+Check how often `george` or `hp` is actually nonzero in legitimate mail (`spam == 0`). Replace the code in that chunk to compute, among the `2,788` legitimate emails, the share with `george == 0`, the share with `hp == 0`, and the share where *both* `george == 0` and `hp == 0`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-6
+#| echo: false
+learnr2::question(
+  "Check how often george or hp is actually nonzero in legitimate mail (spam == 0). Replace the code in that chunk to compute, among the 2,788 legitimate emails, the share with george == 0, the share with hp == 0, and the share where both george == 0 and hp == 0. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-6-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  filter(spam == 0) |>
+  summarize(
+    n_email = n(),
+    zero_george = mean(george == 0),
+    zero_hp = mean(hp == 0),
+    zero_both = mean(george == 0 & hp == 0)
+  )
+```
+
+###
+
+Fully `72.7%` of legitimate emails never mention `george`, `64.9%` never mention `hp`, and `47.5%` mention neither. Mean differences alone hide zero-inflation: nearly half of valid inbox messages look just like spam on those two workplace indicators.
+
+### Exercise 7
+
+Test two simple hand-crafted classification rules across all `4,601` emails:
+
+- `"Threshold Rule"`: predict spam (`1`) when `george < 0.6` and `you > 1.5`, else `0`.
+- `"Linear Score Rule"`: predict spam (`1`) when `0.2 * you - 0.3 * george > 0`, else `0`.
+
+Replace the code in that chunk to return a two-row table with `rule`, `overall_error`, `false_positive_rate` (fraction of `spam == 0` flagged as spam), and `false_negative_rate` (fraction of `spam == 1` missed). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-7
+#| echo: false
+learnr2::question(
+  "Test two simple hand-crafted classification rules across all 4,601 emails: \"Threshold Rule\" predicting spam (1) when george < 0.6 and you > 1.5, and \"Linear Score Rule\" predicting spam (1) when 0.2 * you - 0.3 * george > 0. Replace the code in that chunk to return a two-row table with rule, overall_error, false_positive_rate (fraction of spam == 0 flagged as spam), and false_negative_rate (fraction of spam == 1 missed). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-7-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  transmute(
+    spam,
+    `Threshold Rule` = if_else(george < 0.6 & you > 1.5, 1L, 0L),
+    `Linear Score Rule` = if_else(0.2 * you - 0.3 * george > 0, 1L, 0L)
+  ) |>
+  pivot_longer(-spam, names_to = "rule", values_to = "pred") |>
+  summarize(
+    overall_error = round(mean(pred != spam), 3),
+    false_positive_rate = round(mean(pred[spam == 0] == 1), 3),
+    false_negative_rate = round(mean(pred[spam == 1] == 0), 3),
+    .by = rule
+  )
+```
+
+###
+
+The `"Threshold Rule"` misclassifies `28.7%` of messages and wrongly quarantines `26.0%` of legitimate mail, while the `"Linear Score Rule"` catches `88.6%` of spam (`false_negative_rate = 0.114`) only by discarding `50.6%` of valid emails! In spam filtering, losing a real work message costs far more than letting one junk ad slip through, so classifiers must combine all `57` features under asymmetric loss.
+
+### Exercise 8
+
+Rank all `54` word and punctuation percentage columns (`make` through `charHash`) by the absolute difference in mean percentage between spam and legitimate mail, and display the top `10` rows with `feature`, `spam_mean`, `email_mean`, and `abs_gap`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-8
+#| echo: false
+learnr2::question(
+  "Rank all 54 word and punctuation percentage columns (make through charHash) by the absolute difference in mean percentage between spam and legitimate mail, and display the top 10 rows with feature, spam_mean, email_mean, and abs_gap. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-8-answer
+#| echo: true
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  select(make:charHash, spam) |>
+  pivot_longer(-spam, names_to = "feature", values_to = "pct") |>
+  summarize(
+    spam_mean = round(mean(pct[spam == 1]), 2),
+    email_mean = round(mean(pct[spam == 0]), 2),
+    abs_gap = round(abs(mean(pct[spam == 1]) - mean(pct[spam == 0])), 2),
+    .by = feature
+  ) |>
+  arrange(desc(abs_gap)) |>
+  slice_head(n = 10)
+```
+
+###
+
+Notice `will`, `email`, and `mail` appear in the raw top `10` alongside `george`, `you`, `your`, `hp`, `free`, `hpl`, and `charExclamation`. Raw mean gaps favor common everyday words like `you` (`2.26%` vs `1.27%`), whereas rarer tokens like `remove` (`0.28%` vs `0.01%`) carry a `28`-to-`1` relative ratio despite a smaller absolute percentage gap.
+
+### Exercise 9
+
+Make a rough horizontal grouped bar chart comparing mean token percentages between `"Spam"` and `"Email"` across the `11` focal tokens (`george`, `you`, `your`, `hp`, `free`, `hpl`, `charExclamation`, `our`, `re`, `edu`, `remove`), ordered by `Spam - Email` difference. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-9
+#| echo: false
+learnr2::question(
+  "Make a rough horizontal grouped bar chart comparing mean token percentages between \"Spam\" and \"Email\" across the 11 focal tokens (george, you, your, hp, free, hpl, charExclamation, our, re, edu, remove), ordered by Spam - Email difference. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-9-answer
+#| echo: true
+#| fig-alt: "Horizontal dodged bar chart of mean token frequency across 11 words and punctuation marks comparing Email and Spam. Spam bars dominate on you, your, free, charExclamation, our, and remove, while Email bars dominate on george, hp, hpl, re, and edu."
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  select(spam, george, you, your, hp, free, hpl, charExclamation, our, re, edu, remove) |>
+  pivot_longer(-spam, names_to = "token", values_to = "pct") |>
+  summarize(
+    Spam = mean(pct[spam == 1]),
+    Email = mean(pct[spam == 0]),
+    diff = Spam - Email,
+    .by = token
+  ) |>
+  pivot_longer(c(Spam, Email), names_to = "type", values_to = "mean_pct") |>
+  ggplot(aes(x = mean_pct, y = fct_reorder(token, diff), fill = type)) +
+  geom_col(position = "dodge")
+```
+
+###
+
+Ordering tokens by signed difference (`Spam - Email`) cleanly splits the chart into commercial solicitation markers at the top (`you`, `your`, `free`, `charExclamation`, `our`, `remove`) and personal or academic workplace markers at the bottom (`edu`, `re`, `hpl`, `hp`, `george`).
+
+### Exercise 10
+
+Polish that chart into a publication-ready figure. Rename `"charExclamation"` to `"! (exclamation)"`, format the horizontal axis with a `"%"` suffix (`scales::label_number(suffix = "%")`), label legend groups `"Legitimate Email"` and `"Spam"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing key token percentages, clean axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-10
+#| echo: false
+learnr2::question(
+  "Polish that chart into a publication-ready figure. Rename \"charExclamation\" to \"! (exclamation)\", format the horizontal axis with a \"%\" suffix (scales::label_number(suffix = \"%\")), label legend groups \"Legitimate Email\" and \"Spam\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing key token percentages, clean axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-10-answer
+#| echo: true
+#| fig-alt: "Horizontal grouped bar chart of average token frequency (%) across 11 email cues for 2,788 Legitimate Email and 1,813 Spam messages. Spam averages 2.26% for you, 0.52% for free, and 0.51% for exclamation marks, while Legitimate Email averages 1.27% for george and 0.90% for hp."
+read_csv("data/spam.csv", show_col_types = FALSE) |>
+  select(spam, george, you, your, hp, free, hpl, charExclamation, our, re, edu, remove) |>
+  rename(`! (exclamation)` = charExclamation) |>
+  pivot_longer(-spam, names_to = "token", values_to = "pct") |>
+  summarize(
+    Spam = mean(pct[spam == 1]),
+    `Legitimate Email` = mean(pct[spam == 0]),
+    diff = Spam - `Legitimate Email`,
+    .by = token
+  ) |>
+  pivot_longer(c(`Legitimate Email`, Spam), names_to = "type", values_to = "mean_pct") |>
+  ggplot(aes(x = mean_pct, y = fct_reorder(token, diff), fill = type)) +
+  geom_col(position = "dodge", width = 0.72) +
+  scale_x_continuous(labels = label_number(suffix = "%")) +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Token Frequency by Message Class Across 4,601 Emails",
+    subtitle = "Spam over-indexes on 'you' (2.26%), 'free' (0.52%), and '!' (0.51%),\nwhile legitimate mail carries 'george' (1.27%) and 'hp' (0.90%)",
+    x = "Mean Share of Message Words or Characters",
+    y = NULL,
+    fill = NULL,
+    caption = "Source: Hewlett-Packard Labs Spambase benchmark (4,601 messages, 1999)"
+  )
+```
+
+###
+
+Combining weak cues across dozens of words and characters is what makes statistical classifiers effective: no single token separates the two distributions cleanly, yet joint models over all `57` features cut test error below `5%` in later chapters.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The horizontal grouped bar chart compares the mean percentage of eleven words and punctuation marks between legitimate email and spam across `4,601` messages. Spam messages show much higher rates of `you` (`2.26%`), `your` (`1.38%`), `free` (`0.52%`), exclamation marks (`0.51%`), and `remove` (`0.28%`), whereas legitimate emails carry workplace and reply tokens such as `george` (`1.27%`), `hp` (`0.90%`), `hpl` (`0.43%`), `re` (`0.42%`), and `edu` (`0.29%`).
+
+###
+
+Inspecting both class-conditional profiles before fitting black-box classifiers also catches dataset leakage early, such as recipient-specific names (`george`) that would fail for any other user.
+
+### Exercise 12
+
+Commit `analysis.qmd` and push to GitHub with the message:
+
+```default
+Add spam token classification analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: classifying-email-spam-from-token-frequencies-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd and push to GitHub with the message \"Add spam token classification analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+introduction $ git log --oneline -3
+a1b2c3d Add spam token classification analysis
+e4f5g6h Initial setup
+```
+
+###
+
+In contrast to binary spam classification, *regression* tasks predict a continuous clinical or physical measurement while still relying on a held-out test set to judge generalization.
+
+## Predicting prostate-specific antigen from clinical measures
+
+Before radical prostatectomy surgery, Stamey et al. (`1989`) measured log prostate-specific antigen (`lpsa`) and eight clinical and pathological predictors in `97` men. This section uncovers a floor-coding convention in two log predictors, ranks marginal associations with `lpsa`, and visualizes multivariable clinical structure.
+
+### Exercise 1
+
+Download `prostate.csv` from `https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/prostate.csv` into your `data/` directory.
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-1
+#| echo: false
+learnr2::question(
+  "Download prostate.csv from https://github.com/learnr2-tutorials/hastie.esl/raw/refs/heads/main/inst/tutorials/introduction/data/prostate.csv into your data/ directory. In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+introduction $ ls data
+prostate.csv  spam.csv
+```
+
+###
+
+First printings of *The Elements of Statistical Learning* contained a famous data-entry error in patient `32` (`lweight = 6.1075`, implying a `449`-gram prostate rather than `44.9` grams). Our `prostate.csv` comes from the corrected 12th printing (`lweight = 3.8044`, so $\exp(3.8044) = 44.9$ grams).
+
+### Exercise 2
+
+Start a new chunk in `analysis.qmd` that reads `data/prostate.csv` without column-type messages and displays its structure with `glimpse()` (it has only `10` columns). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-2
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reads data/prostate.csv without column-type messages and displays its structure with glimpse() (it has only 10 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-2-answer
+#| echo: true
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  glimpse()
+```
+
+###
+
+Five continuous measures are natural logarithms (`lcavol` cancer volume, `lweight` prostate weight, `lbph` benign prostatic hyperplasia, `lcp` capsular penetration, and outcome `lpsa`), paired with `age` in years, binary seminal vesicle invasion `svi` (`0` or `1`), ordinal `gleason` score (`6` to `9`), percentage Gleason `4` or `5` (`pgg45`), and logical indicator `train` (`67` `TRUE`, `30` `FALSE`).
+
+### Exercise 3
+
+Notice the repeated `-1.386294` values in `lbph` and `lcp`. Replace the code in that chunk to summarize `n_patients`, `min_lbph`, `n_at_min_lbph`, `min_lcp`, `n_at_min_lcp`, and `exp_min` ($\exp(\min(\text{lbph}))$). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-3
+#| echo: false
+learnr2::question(
+  "Notice the repeated -1.386294 values in lbph and lcp. Replace the code in that chunk to summarize n_patients, min_lbph, n_at_min_lbph, min_lcp, n_at_min_lcp, and exp_min (exp(min(lbph))). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-3-answer
+#| echo: true
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  summarize(
+    n_patients = n(),
+    min_lbph = round(min(lbph), 4),
+    n_at_min_lbph = sum(lbph == min(lbph)),
+    min_lcp = round(min(lcp), 4),
+    n_at_min_lcp = sum(lcp == min(lcp)),
+    exp_min = round(exp(min(lbph)), 2)
+  )
+```
+
+###
+
+Exactly `43` of `97` patients (`44.3%`) sit at `lbph = -1.3863` and `45` (`46.4%`) sit at `lcp = -1.3863`, where $\exp(-1.3863) = 0.25$. Because $\log(0)$ is undefined, Stamey et al. substituted `0.25` square centimeters whenever benign hyperplasia or capsular penetration measured zero, creating a spike at the left boundary of both variables.
+
+### Exercise 4
+
+Replace the code in that chunk to compute the Pearson correlation of each of the `8` predictors (`lcavol` through `pgg45`) with `lpsa`, rounded to `3` decimal places and sorted from strongest to weakest. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to compute the Pearson correlation of each of the 8 predictors (lcavol through pgg45) with lpsa, rounded to 3 decimal places and sorted from strongest to weakest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-4-answer
+#| echo: true
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  select(-train) |>
+  summarize(across(-lpsa, ~ round(cor(.x, lpsa), 3))) |>
+  pivot_longer(everything(), names_to = "predictor", values_to = "cor_with_lpsa") |>
+  arrange(desc(abs(cor_with_lpsa)))
+```
+
+###
+
+Log cancer volume (`lcavol`, $r = 0.734$), seminal vesicle invasion (`svi`, $r = 0.566$), and log capsular penetration (`lcp`, $r = 0.549$) show the strongest marginal correlations with `lpsa`, while `lbph` ($r = 0.180$) and `age` ($r = 0.170$) show weak bivariate ties.
+
+### Exercise 5
+
+Check how strongly `lcp` and `svi` correlate with `lcavol` before jumping to multivariable conclusions. Replace the code in that chunk to compute pairwise correlations among `lpsa`, `lcavol`, `lweight`, `svi`, and `lcp`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-5
+#| echo: false
+learnr2::question(
+  "Check how strongly lcp and svi correlate with lcavol before jumping to multivariable conclusions. Replace the code in that chunk to compute pairwise correlations among lpsa, lcavol, lweight, svi, and lcp, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-5-answer
+#| echo: true
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  select(lpsa, lcavol, lweight, svi, lcp) |>
+  cor() |>
+  round(3) |>
+  as_tibble(rownames = "variable")
+```
+
+###
+
+Capsular penetration correlates at $r = 0.675$ with `lcavol` and $r = 0.673$ with `svi`, whereas `lweight` correlates only weakly with `lcavol` ($r = 0.281$) and `svi` ($r = 0.155$). Because `lcp` largely duplicates tumor-volume and invasion information, `lweight` adds much more independent predictive signal once `lcavol` is in the model.
+
+### Exercise 6
+
+Verify that multivariable shift directly on the `67` training patients (`train == TRUE`). Replace the code in that chunk to fit a linear regression of `lpsa` on all `8` predictors using the training subset and display `term`, `estimate`, `std.error`, `statistic`, and `p.value` via `tidy()`, rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-6
+#| echo: false
+learnr2::question(
+  "Verify that multivariable shift directly on the 67 training patients (train == TRUE). Replace the code in that chunk to fit a linear regression of lpsa on all 8 predictors using the training subset and display term, estimate, std.error, statistic, and p.value via tidy(), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-6-answer
+#| echo: true
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  filter(train) |>
+  lm(lpsa ~ lcavol + lweight + age + lbph + svi + lcp + gleason + pgg45, data = _) |>
+  tidy() |>
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+```
+
+###
+
+In the full eight-predictor fit, `lcavol` ($\hat{\beta} = 0.576$, $t = 5.366$), `lweight` ($\hat{\beta} = 0.614$, $t = 2.752$), and `svi` ($\hat{\beta} = 0.737$, $t = 2.469$) stand out, whereas `lcp` flips negative ($\hat{\beta} = -0.206$, $t = -1.867$) once `lcavol` and `svi` are held constant!
+
+### Exercise 7
+
+Compare training and held-out test root mean squared error (`RMSE`) between a constant mean-only baseline (`lpsa ~ 1`), a single-predictor model (`lpsa ~ lcavol`), and the full `8`-predictor linear model, fitted on `train == TRUE` and evaluated on both `train == TRUE` (`67` men) and `train == FALSE` (`30` men). Replace the code in that chunk to display `model`, `train_rmse`, and `test_rmse` rounded to `3` decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-7
+#| echo: false
+learnr2::question(
+  "Compare training and held-out test root mean squared error (RMSE) between a constant mean-only baseline (lpsa ~ 1), a single-predictor model (lpsa ~ lcavol), and the full 8-predictor linear model, fitted on train == TRUE and evaluated on both train == TRUE (67 men) and train == FALSE (30 men). Replace the code in that chunk to display model, train_rmse, and test_rmse rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-7-answer
+#| echo: true
+prostate <- read_csv("data/prostate.csv", show_col_types = FALSE)
+tr <- filter(prostate, train)
+te <- filter(prostate, !train)
+
+list(
+  `Mean Baseline` = lm(lpsa ~ 1, data = tr),
+  `Cancer Volume Only` = lm(lpsa ~ lcavol, data = tr),
+  `All 8 Predictors` = lm(lpsa ~ . - train, data = tr)
+) |>
+  imap_dfr(\(fit, nm) tibble(
+    model = nm,
+    train_rmse = round(sqrt(mean((tr$lpsa - predict(fit, tr))^2)), 3),
+    test_rmse = round(sqrt(mean((te$lpsa - predict(fit, te))^2)), 3)
+  ))
+```
+
+###
+
+Held-out `test_rmse` drops from `1.028` for the mean baseline to `0.693` with `lcavol` alone, and edges up slightly to `0.722` when all `8` predictors are included even though `train_rmse` keeps falling from `0.787` to `0.663`! That gap between optimistic training error and unseen test error motivates regularization and cross-validation in Chapters 3 and 7.
+
+### Exercise 8
+
+In your own words, restate what the recent outputs and knowledge drops showed about `lcp` and training versus test error in `prostate.csv`.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-8
+#| echo: false
+learnr2::question(
+  "In your own words, restate what the recent outputs and knowledge drops showed about lcp and training versus test error in prostate.csv.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Log capsular penetration (`lcp`) has a strong bivariate correlation of `0.549` with `lpsa` and `45` floor values at `-1.3863` ($\log(0.25)$), yet its slope turns negative (`-0.206`) in multiple regression because it strongly overlaps with `lcavol` and `svi`. Meanwhile, adding all eight predictors lowers training RMSE from `0.693` to `0.663` on the `67` training patients but raises held-out test RMSE slightly from `0.693` to `0.722` on the `30` test patients.
+
+###
+
+Notice why scatterplots by eye are not enough on clinical data: collinear predictors, boundary spikes at $\log(0.25)$, and finite-sample overfitting only emerge when graphics and held-out checks work together.
+
+### Exercise 9
+
+Make a rough four-panel scatterplot of `lpsa` (vertical) against `lcavol`, `lweight`, `lcp`, and `lbph` (horizontal, faceted with `scales = "free_x"`), coloring points by `svi` (`"Invasion"` vs `"No Invasion"`) and adding linear smooth lines (`se = FALSE`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-9
+#| echo: false
+learnr2::question(
+  "Make a rough four-panel scatterplot of lpsa (vertical) against lcavol, lweight, lcp, and lbph (horizontal, faceted with scales = \"free_x\"), coloring points by svi (\"Invasion\" vs \"No Invasion\") and adding linear smooth lines (se = FALSE). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-9-answer
+#| echo: true
+#| fig-alt: "Four-panel scatterplot of log PSA against lbph, lcavol, lcp, and lweight faceted with free horizontal scales, colored by Invasion versus No Invasion with linear trend lines. Vertical stacks of points appear at -1.39 on lbph and lcp, while Invasion cases cluster at high lcavol and high lpsa."
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  mutate(svi_status = if_else(svi == 1, "Invasion", "No Invasion")) |>
+  select(lpsa, svi_status, lcavol, lweight, lcp, lbph) |>
+  pivot_longer(c(lcavol, lweight, lcp, lbph), names_to = "predictor", values_to = "value") |>
+  ggplot(aes(x = value, y = lpsa, color = svi_status)) +
+  geom_point(alpha = 0.75) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE) +
+  facet_wrap(~ predictor, scales = "free_x")
+```
+
+###
+
+Two patterns leap out immediately in the four panels: vertical walls of points piled up at `-1.39` ($\log(0.25)$) on the left edge of `lbph` and `lcp`, and seminal-vesicle-invasion cases (`21` of `97` men) concentrated almost exclusively in the upper-right corner of `lcavol` and `lpsa`.
+
+### Exercise 10
+
+Polish that four-panel figure into a publication-ready graphic. Give each facet a human-readable clinical label (`"Log Cancer Volume (lcavol)"`, `"Log Prostate Weight (lweight)"`, `"Log Capsular Penetration (lcp)"`, `"Log Benign Hyperplasia (lbph)"`), add an overall dashed grey OLS line alongside colored points for `"No Seminal Vesicle Invasion"` and `"Seminal Vesicle Invasion"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing $r = 0.734$ for `lcavol` and the $\log(0.25) = -1.39$ zero-floor spikes, clear axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-10
+#| echo: false
+learnr2::question(
+  "Polish that four-panel figure into a publication-ready graphic. Give each facet a human-readable clinical label (\"Log Cancer Volume (lcavol)\", \"Log Prostate Weight (lweight)\", \"Log Capsular Penetration (lcp)\", \"Log Benign Hyperplasia (lbph)\"), add an overall dashed grey OLS line alongside colored points for \"No Seminal Vesicle Invasion\" and \"Seminal Vesicle Invasion\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing r = 0.734 for lcavol and the log(0.25) = -1.39 zero-floor spikes, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-10-answer
+#| echo: true
+#| fig-alt: "Four-panel scatterplot of Log PSA (ng/mL) against four clinical log predictors across 97 prostatectomy patients, colored by Seminal Vesicle Invasion status with dashed overall linear regression lines. Log cancer volume tracks log PSA most tightly (r = 0.734) with invasion patients clustered near the top right, while log capsular penetration and log benign hyperplasia exhibit vertical stacks of zero-floor patients at -1.39."
+read_csv("data/prostate.csv", show_col_types = FALSE) |>
+  mutate(
+    svi_status = if_else(
+      svi == 1,
+      "Seminal Vesicle Invasion",
+      "No Seminal Vesicle Invasion"
+    )
+  ) |>
+  select(lpsa, svi_status, lcavol, lweight, lcp, lbph) |>
+  pivot_longer(c(lcavol, lweight, lcp, lbph), names_to = "predictor", values_to = "value") |>
+  mutate(
+    predictor = factor(
+      predictor,
+      levels = c("lcavol", "lweight", "lcp", "lbph"),
+      labels = c(
+        "Log Cancer Volume (lcavol)",
+        "Log Prostate Weight (lweight)",
+        "Log Capsular Penetration (lcp)",
+        "Log Benign Hyperplasia (lbph)"
+      )
+    )
+  ) |>
+  ggplot(aes(x = value, y = lpsa)) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "grey45", linetype = "dashed", linewidth = 0.8) +
+  geom_point(aes(color = svi_status), alpha = 0.8, size = 2) +
+  facet_wrap(~ predictor, scales = "free_x") +
+  theme_minimal() +
+  theme(legend.position = "top") +
+  labs(
+    title = "Log Prostate-Specific Antigen Across Four Clinical Log Predictors",
+    subtitle = "Cancer volume tracks log PSA most tightly (r = 0.734), while capsular penetration\nand benign hyperplasia pile up at the log(0.25) = -1.39 zero-floor value",
+    x = "Log Clinical Measurement",
+    y = "Log Prostate-Specific Antigen (lpsa)",
+    color = NULL,
+    caption = "Source: Stamey et al. (1989) radical prostatectomy study (n = 97 patients)"
+  )
+```
+
+###
+
+Switching from per-group lines (`21` invasion cases vs `76` non-invasion cases) to one overall linear trend plus invasion color encoding avoids unstable slopes in small subgroups while still showing where invasive tumors sit in feature space.
+
+### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: predicting-prostate-specific-antigen-from-clinical-measures-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The four-panel scatterplot plots log prostate-specific antigen (`lpsa`) against log cancer volume, log prostate weight, log capsular penetration, and log benign hyperplasia for `97` surgical patients, colored by seminal vesicle invasion status. Log cancer volume shows the strongest upward linear trend ($r = 0.734$) with seminal-vesicle-invasion cases concentrated near high volume and high `lpsa`, while nearly half of patients pile up vertically at `-1.39` ($\log(0.25)$) on capsular penetration and benign hyperplasia.
+
+###
+
+Chapter 1's fourth benchmark — `6,830`-gene DNA microarrays on `64` cancer tumors — drops the single response column altogether, turning learning into an *unsupervised* search for tumor and gene clusters in high-dimensional space.
+
+## Summary
+
+This tutorial covered Chapter 1: Introduction from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how statistical learning distinguishes supervised classification, quantitative regression, and unsupervised discovery by auditing token-based spam filters on `4,601` emails and modeling log prostate-specific antigen across `97` surgical patients.
+
+For primary sources behind the benchmarks explored here, consult Thomas Stamey and coauthors' original clinical study [*Prostate Specific Antigen in the Diagnosis and Treatment of Adenocarcinoma of the Prostate*](https://doi.org/10.1016/S0022-5347(17)41175-X) in the *Journal of Urology* and the [UCI Spambase documentation](https://archive.ics.uci.edu/dataset/94/spambase) compiled at Hewlett-Packard Labs.
+
+### Exercise 1
+
+Render one last time. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://github.com/your-github-username/introduction/blob/main/analysis.qmd`.
+
+###
+
+Your finished Quarto page pairs a `4,601`-message email classification benchmark (highlighting workplace leakage in `george` and `hp`) with a `97`-patient surgical regression benchmark (`test_rmse = 0.693` from `lcavol` alone vs `0.722` from all `8` unregularized predictors).
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd Paste the URL of your published page.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+Your answer should look like `https://your-github-username.github.io/introduction/`.
+
+###
+
+Every statistical learning method balances expressive flexibility against finite-sample stability, whether separating discrete classes under asymmetric error costs or predicting continuous outcomes from correlated measurements.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "introduction")
+```

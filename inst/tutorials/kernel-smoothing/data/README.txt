@@ -1,0 +1,1 @@
+galaxy.csv: 323 celestial radial velocity measurements (km/s) along seven spectrograph slits crossing spiral galaxy NGC 7531 (Buta, 1987) from https://hastie.su.domains/ElemStatLearn/datasets/galaxy.data.
