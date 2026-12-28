@@ -33,7 +33,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 6: Kernel Smoothing Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how kernel weights localize regression, likelihood, and density estimation by mapping radial velocities across `323` spectrograph positions in spiral galaxy NGC 7531 and modeling coronary heart disease prevalence across `462` South African men. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 6: Kernel Smoothing Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how kernel weights localize regression, likelihood, and density estimation, using gas velocities at 323 points in the galaxy NGC 7531 and heart disease in 462 South African men. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -71,7 +71,7 @@ analysis_files
 
 ###
 
-Unlike global basis expansions that fit fixed parameters once across the entire feature domain, *kernel smoothing* is a memory-based strategy that fits a fresh, simple model at every target point $x_0$ using distance weights $K_\lambda(x_0, x_i)$. In Chapter 6, kernels act strictly as local neighborhood weights rather than implicit inner products in high-dimensional Hilbert spaces.
+Kernel smoothing fits a new, simple model at each target point, weighting nearby observations more than distant ones. In this chapter, a kernel is just that set of distance weights.
 
 ### Exercise 2
 
@@ -101,7 +101,7 @@ library(scales)
 
 ###
 
-Base **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** supplies `ksmooth()`, `loess()`, `glm()`, and `density()` for kernel averaging, local polynomial fitting, weighted likelihoods, and Parzen density curves. Attaching **e1071** before **tidyverse** keeps `naiveBayes()` ready without masking **[ggplot2](https://ggplot2.tidyverse.org/)** helpers alongside **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[purrr](https://purrr.tidyverse.org/)**.
+Base R's **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** package supplies the kernel averages, local regressions, and density estimates used here. **e1071** adds a Naive Bayes classifier.
 
 ### Exercise 3
 
@@ -128,11 +128,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Every kernel smoother relies on a width parameter $\lambda$ that governs neighborhood size. Fixed metric bandwidths keep bias steady while variance rises in sparse regions, whereas adaptive nearest-neighbor spans (`k / N`) paired with compact tri-cube weights $(1 - |t|^3)^3$ widen automatically wherever observations thin out.
+Every kernel smoother has a width that sets the size of each neighborhood. A fixed width keeps bias steady, while a nearest-neighbor span widens on its own wherever the data thin out.
 
 ## Smoothing spiral galaxy velocities
 
-Astronomer Ronald Buta (`1987`) measured `323` ionized-gas Doppler radial velocities across `7` spectrograph slits crossing southern spiral galaxy NGC 7531. This section explores the star-shaped survey geometry, demonstrates why local linear regression fixes boundary bias in Nadaraya-Watson kernel averages, and maps the galaxy's two-dimensional rotation field.
+Ronald Buta (1987) measured 323 gas velocities along 7 spectrograph slits crossing the spiral galaxy NGC 7531. This section smooths those velocities, first along one slit and then across the whole galaxy.
 
 ### Exercise 1
 
@@ -159,11 +159,11 @@ galaxy.csv
 
 ###
 
-Because optical spectrographs capture light along one narrow slit exposure at a time, `galaxy.csv` concentrates all `323` measurements along `7` intersecting rays through the galactic center. That star-shaped design creates jagged outer boundaries and empty wedges between slits where naive smoothers struggle.
+A spectrograph records light along one narrow slit at a time, so all 323 measurements lie on 7 lines through the center of the galaxy. This star-shaped layout leaves empty wedges between the slits.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/galaxy.csv` without column-type messages and displays its structure with `glimpse()`. Render.
+Add a new chunk that reads `data/galaxy.csv`, without the column-type messages, and shows the type and first few values of every column. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -171,7 +171,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: smoothing-spiral-galaxy-velocities-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/galaxy.csv without column-type messages and displays its structure with glimpse(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that reads data/galaxy.csv, without the column-type messages, and shows the type and first few values of every column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -188,11 +188,11 @@ read_csv("data/galaxy.csv", show_col_types = FALSE) |>
 
 ###
 
-Sky offsets `east_west` and `north_south` measure arcseconds from the galactic nucleus, while `angle` records each slit's orientation in degrees counterclockwise from north. Signed `radial_position` tracks arcsecond distance along the slit and `velocity` gives observed recession speed in kilometers per second (`km/s`).
+`east_west` and `north_south` give each point's position on the sky in arcseconds from the center, and `angle` gives the direction of its slit. `velocity` is the speed at which the gas moves away from us, in km/s.
 
 ### Exercise 3
 
-Replace the code in that chunk to summarize observation count `n`, `min_rad` and `max_rad` (rounded to `1` decimal place), `min_vel`, `max_vel`, and `vel_swing` (`max_vel - min_vel`) grouped by slit `angle` and sorted from largest `n` to smallest. Render.
+Replace the code to summarize each slit `angle`: the number of points, the range of `radial_position`, and the lowest, highest, and spread of `velocity`. Sort from the most points to the fewest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -200,7 +200,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: smoothing-spiral-galaxy-velocities-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to summarize observation count n, min_rad and max_rad (rounded to 1 decimal place), min_vel, max_vel, and vel_swing (max_vel - min_vel) grouped by slit angle and sorted from largest n to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to summarize each slit angle: the number of points, the range of radial_position, and the lowest, highest, and spread of velocity. Sort from the most points to the fewest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -226,44 +226,19 @@ read_csv("data/galaxy.csv", show_col_types = FALSE) |>
 
 ###
 
-Slit `102.5` is the most densely sampled ray (`80` points from `-51.1` to `50.3` arcseconds) and captures the full `366` km/s Doppler swing (`1,409` to `1,775` km/s). By contrast, slit `43.0` (`28` points) and slit `12.5` (`51` points) show modest velocity swings of just `78` and `91` km/s.
+Slit 102.5 has the most points and the largest velocity swing, 366 km/s, because it lies along the main axis of the galaxy. Along that axis, one side of the disk comes toward us and the other moves away.
 
 ### Exercise 4
 
-Describe what this summary table shows.
+Filter to slit 102.5 and compare three smoothers of `velocity` on `radial_position`: local constant and local linear fits, each with a span of 0.5, and a Gaussian kernel average with a bandwidth of 25. Show the 3 leftmost and 3 rightmost points. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: smoothing-spiral-galaxy-velocities-4
 #| echo: false
 learnr2::question(
-  "Describe what this summary table shows.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The seven-row table summarizes sample counts, radial arcsecond spans, and Doppler velocity ranges across the seven spectrograph slits in `galaxy.csv`. Slits near `102.5` and `111.0` degrees contain `80` and `45` observations with large velocity swings of `366` and `338` km/s, whereas slits at `12.5` and `43.0` degrees show narrow velocity ranges of `91` and `78` km/s around the galaxy's systemic speed near `1,590` km/s.
-
-###
-
-That contrast reflects inclined disk rotation: slits aligned with NGC 7531's major axis (`~102.5` degrees) view one arm approaching Earth and the opposite arm receding, while slits near the perpendicular minor axis view gas moving mostly across the sky rather than along our line of sight.
-
-### Exercise 5
-
-Filter `galaxy.csv` to the dominant major-axis slit (`angle == 102.5`, sorted by `radial_position`) and compare three one-dimensional smoothers: a tri-cube Nadaraya-Watson local constant (`degree = 0, span = 0.5`), a Gaussian metric kernel average (`ksmooth()` with `"normal"` kernel and `bandwidth = 25`), and tri-cube local linear regression (`degree = 1, span = 0.5`). Replace the code in that chunk to display the `3` leftmost and `3` rightmost rows (`slice(c(1:3, 78:80))`) with `radial_position` rounded to `1` decimal place and `velocity`, `nw_const`, `ksmooth_gauss`, and `local_linear` rounded to whole integers. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: smoothing-spiral-galaxy-velocities-5
-#| echo: false
-learnr2::question(
-  "Filter galaxy.csv to the dominant major-axis slit (angle == 102.5, sorted by radial_position) and compare three one-dimensional smoothers: a tri-cube Nadaraya-Watson local constant (degree = 0, span = 0.5), a Gaussian metric kernel average (ksmooth() with \"normal\" kernel and bandwidth = 25), and tri-cube local linear regression (degree = 1, span = 0.5). Replace the code in that chunk to display the 3 leftmost and 3 rightmost rows (slice(c(1:3, 78:80))) with radial_position rounded to 1 decimal place and velocity, nw_const, ksmooth_gauss, and local_linear rounded to whole integers. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Filter to slit 102.5 and compare three smoothers of velocity on radial_position: local constant and local linear fits, each with a span of 0.5, and a Gaussian kernel average with a bandwidth of 25. Show the 3 leftmost and 3 rightmost points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -272,7 +247,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-5-answer
+#| label: smoothing-spiral-galaxy-velocities-4-answer
 #| echo: true
 read_csv("data/galaxy.csv", show_col_types = FALSE) |>
   filter(angle == 102.5) |>
@@ -291,19 +266,19 @@ read_csv("data/galaxy.csv", show_col_types = FALSE) |>
 
 ###
 
-At the left edge (`radial_position = -51.1`, `velocity = 1,429` km/s), every neighbor inside the smoothing window sits to the right at higher velocity, pulling `nw_const` up by `27` km/s to `1,456` km/s and `ksmooth_gauss` to `1,443` km/s! Fitting a weighted straight line locally (`local_linear = 1,431` km/s) performs *automatic kernel carpentry*, forcing equivalent kernel weights $l_i(x_0)$ to satisfy $\sum_i (x_i - x_0) l_i(x_0) = 0$ so first-order boundary bias vanishes exactly.
+At the left edge, all the neighbors lie to the right and have higher velocities, which pulls the local constant fit up to 1,456 km/s against an observed 1,429. The local linear fit, 1,431, corrects this boundary bias automatically.
 
-### Exercise 6
+### Exercise 5
 
-Test how polynomial `degree` (`0`, `1`, and `2` at `span = 0.5` along `angle == 102.5`) trades interior curvature bias against degrees of freedom. Replace the code in that chunk to compute `degree`, effective degrees of freedom `eff_df` (`trace.hat`), mean signed error `shoulder_bias` (`fitted - velocity`) across the curved rotation shoulder (`25 <= radial_position <= 40`), `boundary_rmse` (`abs(radial_position) > 40`), and `overall_rmse`, all rounded to `1` decimal place. Render.
+Replace the code to compare local fits of degree 0, 1, and 2 on the same slit, with a span of 0.5. Show each fit's effective degrees of freedom, its mean error on the shoulder from 25 to 40 arcseconds, and its error at the edges and overall. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-6
+#| label: smoothing-spiral-galaxy-velocities-5
 #| echo: false
 learnr2::question(
-  "Test how polynomial degree (0, 1, and 2 at span = 0.5 along angle == 102.5) trades interior curvature bias against degrees of freedom. Replace the code in that chunk to compute degree, effective degrees of freedom eff_df (trace.hat), mean signed error shoulder_bias (fitted - velocity) across the curved rotation shoulder (25 <= radial_position <= 40), boundary_rmse (abs(radial_position) > 40), and overall_rmse, all rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare local fits of degree 0, 1, and 2 on the same slit, with a span of 0.5. Show each fit's effective degrees of freedom, its mean error on the shoulder from 25 to 40 arcseconds, and its error at the edges and overall. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -312,7 +287,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-6-answer
+#| label: smoothing-spiral-galaxy-velocities-5-answer
 #| echo: true
 slit_102 <- read_csv("data/galaxy.csv", show_col_types = FALSE) |>
   filter(angle == 102.5) |>
@@ -335,19 +310,19 @@ map_dfr(0:2, \(deg) {
 
 ###
 
-Where the rotation curve bends over into a flat plateau (`25` to `40` arcseconds), local constant (`-19.4` km/s) and local linear (`-8.9` km/s) fits systematically shave down the curved crest. Fitting a degree-`2` local parabola nearly eliminates that interior shoulder bias (`-0.4` km/s), though it expands complexity from `4.4` to `7.1` effective degrees of freedom and inflates variance at unsupported boundaries.
+Where the curve bends over, the degree 0 and 1 fits shave off the crest. A local quadratic nearly removes that bias, but it uses 7.1 effective degrees of freedom instead of 4.4.
 
-### Exercise 7
+### Exercise 6
 
-Extend smoothing to two celestial dimensions (`east_west` and `north_south`) across all `323` galaxy observations. Replace the code in that chunk to compare a `"Global Linear Plane"` (`velocity ~ east_west + north_south`), `"2D Local Constant (d = 0)"` (`span = 0.15`), and `"2D Local Linear (d = 1)"` (`span = 0.15`), reporting `model`, `eff_df`, `train_rmse`, and generalized cross-validation error `gcv_rmse` ($\sqrt{\text{MSE} / (1 - \text{df}/N)^2}$) rounded to `1` decimal place. Render.
+Replace the code to smooth `velocity` over `east_west` and `north_south` for all 323 points. Compare a global plane with local constant and local linear fits, each with a span of 0.15, on effective degrees of freedom, training error, and generalized cross-validation (GCV) error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-7
+#| label: smoothing-spiral-galaxy-velocities-6
 #| echo: false
 learnr2::question(
-  "Extend smoothing to two celestial dimensions (east_west and north_south) across all 323 galaxy observations. Replace the code in that chunk to compare a \"Global Linear Plane\" (velocity ~ east_west + north_south), \"2D Local Constant (d = 0)\" (span = 0.15), and \"2D Local Linear (d = 1)\" (span = 0.15), reporting model, eff_df, train_rmse, and generalized cross-validation error gcv_rmse (sqrt(MSE / (1 - df / N)^2)) rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to smooth velocity over east_west and north_south for all 323 points. Compare a global plane with local constant and local linear fits, each with a span of 0.15, on effective degrees of freedom, training error, and generalized cross-validation (GCV) error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -356,7 +331,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-7-answer
+#| label: smoothing-spiral-galaxy-velocities-6-answer
 #| echo: true
 galaxy <- read_csv("data/galaxy.csv", show_col_types = FALSE)
 n_gal <- nrow(galaxy)
@@ -382,19 +357,19 @@ tibble(
 
 ###
 
-A rigid tilted plane misses the S-shaped galactic rotation curve (`gcv_rmse = 32.0` km/s), while 2D local constant averaging drops `gcv_rmse` to `17.8` km/s. Fitting local tangent planes (`degree = 1, span = 0.15`, `eff_df = 30.8`) cuts `gcv_rmse` further to `14.4` km/s because in two or more dimensions a large fraction of points sit near irregular boundaries where local hyperplanes correct asymmetric neighborhoods automatically.
+A flat plane misses the S-shaped rotation, with a GCV error of 32.0 km/s. The local linear fit cuts this to 14.4, because in two dimensions many points sit near an edge, where tilted local planes correct the bias.
 
-### Exercise 8
+### Exercise 7
 
-Evaluate bandwidth selection across five candidate nearest-neighbor spans (`0.10`, `0.15`, `0.25`, `0.50`, and `0.75`) for 2D local linear regression (`degree = 1`). Using `set.seed(606)` to assign `10` random folds, replace the code in that chunk to report `span`, `eff_df`, `train_rmse`, `gcv_rmse`, and 10-fold out-of-sample `cv_rmse` (`na.rm = TRUE`), all rounded to `1` decimal place. Render.
+Replace the code to compare 2D local linear fits with spans of 0.10, 0.15, 0.25, 0.50, and 0.75. With `set.seed(606)` and 10 folds, show the effective degrees of freedom, training error, GCV error, and cross-validation error of each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-8
+#| label: smoothing-spiral-galaxy-velocities-7
 #| echo: false
 learnr2::question(
-  "Evaluate bandwidth selection across five candidate nearest-neighbor spans (0.10, 0.15, 0.25, 0.50, and 0.75) for 2D local linear regression (degree = 1). Using set.seed(606) to assign 10 random folds, replace the code in that chunk to report span, eff_df, train_rmse, gcv_rmse, and 10-fold out-of-sample cv_rmse (na.rm = TRUE), all rounded to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare 2D local linear fits with spans of 0.10, 0.15, 0.25, 0.50, and 0.75. With set.seed(606) and 10 folds, show the effective degrees of freedom, training error, GCV error, and cross-validation error of each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -403,7 +378,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-8-answer
+#| label: smoothing-spiral-galaxy-velocities-7-answer
 #| echo: true
 galaxy <- read_csv("data/galaxy.csv", show_col_types = FALSE)
 set.seed(606)
@@ -431,19 +406,19 @@ map_dfr(c(0.10, 0.15, 0.25, 0.50, 0.75), \(sp) {
 
 ###
 
-Generalized cross-validation (`gcv_rmse`) tracks 10-fold `cv_rmse` within `0.3` km/s at every span without refitting `10` times! Narrow neighborhoods (`span = 0.10` and `0.15`, using `32` to `48` nearest points) achieve the lowest out-of-sample errors (`14.2` and `14.4` km/s), whereas wide windows (`span = 0.75`, `eff_df = 7.1`) oversmooth the steep inner velocity gradient and push `cv_rmse` up to `23.0` km/s.
+GCV comes within 0.3 km/s of 10-fold cross-validation at every span, without refitting the model. A span of 0.75 oversmooths the steep center and raises the cross-validation error to 23.0 km/s.
 
-### Exercise 9
+### Exercise 8
 
-Check how evenly the `span = 0.15` 2D local linear surface (`loess(velocity ~ east_west * north_south, degree = 1, span = 0.15)`) fits each of the `7` spectrograph slits. Replace the code in that chunk to summarize `n`, `fitted_min` and `fitted_max` (rounded to whole integers), and `slit_rmse` (rounded to `1` decimal place) grouped by `angle` and sorted from largest `n` to smallest. Render.
+Replace the code to check how well the local linear surface with a span of 0.15 fits each slit. For each `angle`, show the number of points, the range of fitted values, and the root mean squared error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-9
+#| label: smoothing-spiral-galaxy-velocities-8
 #| echo: false
 learnr2::question(
-  "Check how evenly the span = 0.15 2D local linear surface (loess(velocity ~ east_west * north_south, degree = 1, span = 0.15)) fits each of the 7 spectrograph slits. Replace the code in that chunk to summarize n, fitted_min and fitted_max (rounded to whole integers), and slit_rmse (rounded to 1 decimal place) grouped by angle and sorted from largest n to smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to check how well the local linear surface with a span of 0.15 fits each slit. For each angle, show the number of points, the range of fitted values, and the root mean squared error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -452,7 +427,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-9-answer
+#| label: smoothing-spiral-galaxy-velocities-8-answer
 #| echo: true
 galaxy <- read_csv("data/galaxy.csv", show_col_types = FALSE)
 fit_2d <- loess(velocity ~ east_west * north_south, data = galaxy, degree = 1, span = 0.15)
@@ -471,19 +446,19 @@ galaxy |>
 
 ###
 
-Residual scatter stays remarkably uniform between `10.1` and `15.7` km/s across all `7` orientations — matching the intrinsic spectrograph measurement noise of ionized galactic gas while recovering a smooth `1,436` to `1,750` km/s velocity field.
+The error stays between 10.1 and 15.7 km/s on all 7 slits. That is about the size of the measurement noise, so the surface fits every slit about equally well.
 
-### Exercise 10
+### Exercise 9
 
-Make a rough spatial map of `east_west` (horizontal) and `north_south` (vertical) with equal coordinate scaling (`coord_fixed()`). Overlay the `323` spectrograph points colored by observed `velocity` on top of a `2`-arcsecond prediction grid from the `span = 0.15` 2D local linear smoother, filtered to grid cells within `10` arcseconds of an observed slit point, with semi-transparent velocity tiles and `40` km/s contour lines. Render.
+Replace the code with a rough map of `east_west` and `north_south` on equal scales. Show the points, colored by `velocity`, over tiles and contour lines of the span 0.15 surface, predicted on a 2-arcsecond grid and kept within 10 arcseconds of a measured point. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-10
+#| label: smoothing-spiral-galaxy-velocities-9
 #| echo: false
 learnr2::question(
-  "Make a rough spatial map of east_west (horizontal) and north_south (vertical) with equal coordinate scaling (coord_fixed()). Overlay the 323 spectrograph points colored by observed velocity on top of a 2-arcsecond prediction grid from the span = 0.15 2D local linear smoother, filtered to grid cells within 10 arcseconds of an observed slit point, with semi-transparent velocity tiles and 40 km/s contour lines. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough map of east_west and north_south on equal scales. Show the points, colored by velocity, over tiles and contour lines of the span 0.15 surface, predicted on a 2-arcsecond grid and kept within 10 arcseconds of a measured point. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -494,7 +469,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-10-answer
+#| label: smoothing-spiral-galaxy-velocities-9-answer
 #| echo: true
 #| fig-alt: "Two-dimensional celestial map of spiral galaxy NGC 7531 plotting east_west against north_south in arcseconds with equal aspect ratio. Seven intersecting star-shaped spectrograph slits of colored velocity points overlay a smooth viridis velocity surface and 40 km/s contour lines rising from dark purple in the north-northwest (~1,440 km/s) to bright yellow in the south-southeast (~1,750 km/s)."
 galaxy <- read_csv("data/galaxy.csv", show_col_types = FALSE)
@@ -524,19 +499,19 @@ ggplot() +
 
 ###
 
-Masking grid predictions to within `10` arcseconds of measured slits prevents misleading linear extrapolation into empty sky corners while revealing curved spider-diagram isovelocity contours across the rotating disk.
+Keeping only the grid cells near a slit stops the surface from extrapolating into empty sky. The contours curve across the disk in the pattern of a rotating galaxy.
 
-### Exercise 11
+### Exercise 10
 
-Polish that celestial velocity map into a publication-ready figure. Hide the duplicate point color legend (`guide = "none"`), format the fill legend in `" km/s"` with `scales::label_comma(suffix = " km/s")`, apply `theme_minimal()`, and add a declarative title, a takeaway subtitle citing `span = 0.15`, `GCV RMSE = 14.4 km/s`, and the `366 km/s` rotation swing, human-readable axis labels in arcseconds, and a source caption. Render.
+Improve the plot. Hide the duplicate color legend, show the fill legend in km/s, and add a title, a subtitle that states the main finding, axis labels in arcseconds, a caption, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-11
+#| label: smoothing-spiral-galaxy-velocities-10
 #| echo: false
 learnr2::question(
-  "Polish that celestial velocity map into a publication-ready figure. Hide the duplicate point color legend (guide = \"none\"), format the fill legend in \" km/s\" with scales::label_comma(suffix = \" km/s\"), apply theme_minimal(), and add a declarative title, a takeaway subtitle citing span = 0.15, GCV RMSE = 14.4 km/s, and the 366 km/s rotation swing, human-readable axis labels in arcseconds, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Hide the duplicate color legend, show the fill legend in km/s, and add a title, a subtitle that states the main finding, axis labels in arcseconds, a caption, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -547,7 +522,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-11-answer
+#| label: smoothing-spiral-galaxy-velocities-10-answer
 #| echo: true
 #| fig-alt: "Celestial map of radial velocity across spiral galaxy NGC 7531 in East-West and North-South arcseconds. Seven star-shaped spectrograph slits of 323 points overlay a smooth 2D local linear velocity surface (span = 0.15, GCV RMSE = 14.4 km/s) and 40 km/s contours, transitioning from roughly 1,450 km/s in the north-northwest to 1,750 km/s in the south-southeast."
 galaxy <- read_csv("data/galaxy.csv", show_col_types = FALSE)
@@ -592,14 +567,14 @@ ggplot() +
 
 ###
 
-While local polynomial surfaces excel in one or two spatial dimensions, the *curse of dimensionality* makes unstructured smoothing impractical above $p = 3$: neighborhoods cannot stay simultaneously narrow (low bias) and well-populated (low variance) unless sample size grows exponentially with dimension.
+Local smoothing works well in one or two dimensions, but not above about three. In high dimensions a neighborhood cannot be both small and full of points unless the sample grows enormously.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-12
+#| label: smoothing-spiral-galaxy-velocities-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -613,13 +588,13 @@ learnr2::question(
 
 ###
 
-The spatial map plots East-West and North-South sky offsets in arcseconds across `323` spectrograph measurements along seven intersecting slits crossing spiral galaxy NGC 7531. A `span = 0.15` 2D local linear smooth (`GCV RMSE = 14.4 km/s`) and `40` km/s contour lines trace a `366` km/s Doppler rotation gradient from roughly `1,450` km/s in the approaching north-northwest arm to `1,750` km/s in the receding south-southeast arm, with nearly flat contours near the central minor axis.
+The map shows 323 velocity measurements along seven slits across the galaxy NGC 7531, with a smoothed velocity surface and contour lines. Velocity rises by 366 km/s, from about 1,450 km/s on one side of the galaxy to 1,750 km/s on the other.
 
 ###
 
-In higher-dimensional settings where unstructured 2D or 3D neighborhoods run out of data, structured regressions — such as additive models $f(X) = \alpha + \sum_j g_j(X_j)$ and varying-coefficient models — reduce estimation back to tractable one-dimensional smooths.
+Structured models, such as additive models that sum one smooth function per predictor, let smoothing work in more dimensions. Each piece is a one-dimensional smooth, which needs far less data.
 
-### Exercise 13
+### Exercise 12
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -630,7 +605,7 @@ Add galaxy kernel smoothing analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: smoothing-spiral-galaxy-velocities-13
+#| label: smoothing-spiral-galaxy-velocities-12
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add galaxy kernel smoothing analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -649,11 +624,11 @@ a1b2c3d Initial setup
 
 ###
 
-Localizing a model with kernel weights is not restricted to Gaussian least squares: any parametric log-likelihood $\sum_i K_\lambda(x_0, x_i) \ell(y_i, x_i^T \beta(x_0))$ can be localized to relax rigid global linearity on binary or multiclass outcomes.
+Kernel weights can localize any likelihood, not just least squares. A local logistic regression, for example, fits a weighted logistic model at each target point.
 
 ## Local likelihood and Naive Bayes on coronary risk
 
-Rousseauw et al. (`1983`) recorded coronary heart disease (`chd`) status and nine clinical risk factors in a retrospective sample of `462` men in South Africa's Western Cape. This section fits local linear logistic likelihoods to uncover a retrospective treatment anomaly invisible to global logistic regression, then benchmarks Gaussian and kernel-density Naive Bayes classifiers against additive logistic regression.
+Rousseauw et al. (1983) recorded coronary heart disease, `chd`, and nine risk factors for 462 men in South Africa's Western Cape. This section fits local logistic regressions and compares Naive Bayes classifiers with logistic regression.
 
 ### Exercise 1
 
@@ -680,11 +655,11 @@ galaxy.csv  saheart.csv
 
 ###
 
-Unlike prospective cohorts that follow healthy adults forward in time, `saheart.csv` sampled `462` white men aged `15` to `64` *retrospectively* in three high-incidence rural communities. Measuring risk factors *after* some men had already survived a myocardial infarction shapes what flexible smoothers will find.
+`saheart.csv` is retrospective, because the risk factors were measured after some men had already had a heart attack. That timing shapes what a flexible smoother will find.
 
 ### Exercise 2
 
-Start a new chunk in `analysis.qmd` that reads `data/saheart.csv` without column-type messages and displays its structure with `glimpse()`. Render.
+Start a new chunk that reads `data/saheart.csv`, without the column-type messages, and shows the type and first few values of every column. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -692,7 +667,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-2
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/saheart.csv without column-type messages and displays its structure with glimpse(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that reads data/saheart.csv, without the column-type messages, and shows the type and first few values of every column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -709,11 +684,11 @@ read_csv("data/saheart.csv", show_col_types = FALSE) |>
 
 ###
 
-Eight quantitative predictors — systolic blood pressure `sbp` (mmHg), cumulative `tobacco` (kg), `ldl` cholesterol, `adiposity`, Type-A behavior `typea`, `obesity` (body mass index, $\text{kg/m}^2$), `alcohol`, and `age` — accompany family history `famhist` (`"Present"` or `"Absent"`) and binary outcome `chd` (`160` cases, `34.6%` overall).
+Eight predictors are numbers, such as blood pressure `sbp` and body mass index `obesity`, and `famhist` records family history. The outcome `chd` has 160 cases, 34.6% of the men.
 
 ### Exercise 3
 
-Fit separate univariate global logistic regressions (`glm(..., family = binomial)`) of `chd` on `sbp` and on `obesity`. Replace the code in that chunk to return a two-row table with `predictor`, `slope_logit`, `std_error`, and `p_value` rounded to `4` decimal places, plus predicted CHD probabilities `prob_at_min` and `prob_at_max` at each variable's sample extremes rounded to `3` decimal places. Render.
+Replace the code to fit two logistic regressions of `chd`, one on `sbp` and one on `obesity`. Show each slope with its standard error and p-value, and the predicted probability at the smallest and largest values. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -721,7 +696,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-3
 #| echo: false
 learnr2::question(
-  "Fit separate univariate global logistic regressions (glm(..., family = binomial)) of chd on sbp and on obesity. Replace the code in that chunk to return a two-row table with predictor, slope_logit, std_error, and p_value rounded to 4 decimal places, plus predicted CHD probabilities prob_at_min and prob_at_max at each variable's sample extremes rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit two logistic regressions of chd, one on sbp and one on obesity. Show each slope with its standard error and p-value, and the predicted probability at the smallest and largest values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -755,11 +730,11 @@ list(
 
 ###
 
-Because standard logistic regression constrains log-odds to a single global line $\beta_0 + \beta_1 x$, positive slopes (`0.0195` per mmHg for `sbp`, `0.0494` per BMI unit for `obesity`) force estimated prevalence to climb monotonically from `20.1%` to `71.1%` across `sbp` (`101` to `218` mmHg) and from `23.1%` to `59.2%` across `obesity` (`14.7` to `46.6`).
+A logistic regression forces the log-odds onto one straight line. With a positive slope, predicted risk must climb steadily, here from 20.1% to 71.1% across the range of `sbp`.
 
 ### Exercise 4
 
-Relax global linearity using *local linear logistic regression*: at each target $x_0$, compute tri-cube weights $w_i = (1 - \min(|x_i - x_0|/h, 1)^3)^3$ using the `k = ceiling(0.5 * N)` nearest-neighbor half-width $h$, fit `glm(y ~ I(x - x0), family = binomial, weights = w)`, and convert the centered intercept $\hat{\beta}_0(x_0) \pm \text{SE}$ with `plogis()`. Replace the code in that chunk to compare `global_prob`, `local_prob`, `lo`, and `hi` (rounded to `3` decimal places) at `sbp` values `c(102, 118, 140, 180, 215)` and `obesity` values `c(15, 21, 26, 35, 45)`. Render.
+Replace the code to fit a local linear logistic regression of `chd`, with tri-cube weights on the nearest half of the data. Compare its probability and standard error band with the global fit at `sbp` of 102, 118, 140, 180, and 215, and `obesity` of 15, 21, 26, 35, and 45. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -767,7 +742,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-4
 #| echo: false
 learnr2::question(
-  "Relax global linearity using local linear logistic regression: at each target x0, compute tri-cube weights w = (1 - pmin(|x - x0| / h, 1)^3)^3 using the k = ceiling(0.5 * N) nearest-neighbor half-width h, fit glm(y ~ I(x - x0), family = binomial, weights = w), and convert the centered intercept +/- SE with plogis(). Replace the code in that chunk to compare global_prob, local_prob, lo, and hi (rounded to 3 decimal places) at sbp values c(102, 118, 140, 180, 215) and obesity values c(15, 21, 26, 35, 45). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit a local linear logistic regression of chd, with tri-cube weights on the nearest half of the data. Compare its probability and standard error band with the global fit at sbp of 102, 118, 140, 180, and 215, and obesity of 15, 21, 26, 35, and 45. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -816,11 +791,11 @@ bind_rows(
 
 ###
 
-Look at both left-hand boundaries: instead of dropping toward `20.4%` and `23.4%`, `local_prob` jumps up to `36.2%` at `sbp = 102` mmHg and `38.5%` at `obesity = 15`, dipping to `26.0%` (`sbp = 118`) and `27.3%` (`obesity = 21`) before climbing! Because `saheart.csv` is retrospective, several diagnosed CHD patients had already received blood-pressure drugs and weight-loss regimens, creating a J-shaped lower-tail uptick that global logistic regression completely misses.
+At the low end, the local fit rises instead of falling, to 36.2% at an `sbp` of 102. In a retrospective sample, some heart patients had already been treated to lower their blood pressure and weight, which a global logistic regression cannot show.
 
 ### Exercise 5
 
-Verify that lower-tail uptick directly in the raw counts. Replace the code in that chunk to compare `n`, empirical `chd_rate` (rounded to `3` decimal places), and `mean_age` (rounded to `1` decimal place) across `"SBP <= 112"` vs `"SBP 113-125"` (among men with `sbp <= 125`) and `"BMI <= 19.5"` vs `"BMI 19.6-23.0"` (among men with `obesity <= 23`). Render.
+Replace the code to check that rise in the raw data. Compare the number of men, the CHD rate, and the mean age for `sbp` of 112 or less against 113 to 125, and for `obesity` of 19.5 or less against 19.6 to 23.0. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -828,7 +803,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-5
 #| echo: false
 learnr2::question(
-  "Verify that lower-tail uptick directly in the raw counts. Replace the code in that chunk to compare n, empirical chd_rate (rounded to 3 decimal places), and mean_age (rounded to 1 decimal place) across \"SBP <= 112\" vs \"SBP 113-125\" (among men with sbp <= 125) and \"BMI <= 19.5\" vs \"BMI 19.6-23.0\" (among men with obesity <= 23). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to check that rise in the raw data. Compare the number of men, the CHD rate, and the mean age for sbp of 112 or less against 113 to 125, and for obesity of 19.5 or less against 19.6 to 23.0. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -856,11 +831,11 @@ bind_rows(
 
 ###
 
-Observed CHD prevalence is `43.8%` (`7` of `16` men) when `BMI <= 19.5` versus `23.0%` (`23` of `100`) for `BMI 19.6-23.0`, and `36.0%` (`9` of `25`) when `SBP <= 112` versus `25.8%` (`25` of `97`) for `SBP 113-125`. Smoothing on the unrestricted logit scale keeps fitted probabilities strictly inside $(0, 1)$ while still enjoying local linear boundary correction.
+The raw rate is 43.8% for men with a BMI of 19.5 or less, against 23.0% for those just above. Smoothing on the logit scale keeps every fitted probability between 0 and 1.
 
 ### Exercise 6
 
-Compare `span = 0.5` local linear logistic regression on `sbp` against Parzen Gaussian kernel density classification: estimate separate densities $\hat{f}_1(x)$ and $\hat{f}_0(x)$ in the `chd == 1` and `chd == 0` groups using `density(..., from = 100, to = 220, n = 512)`, and apply Bayes' theorem $\hat{\pi}_1 \hat{f}_1(x) / [\hat{\pi}_1 \hat{f}_1(x) + \hat{\pi}_0 \hat{f}_0(x)]$. Replace the code in that chunk to display `sbp`, `dens_chd` and `dens_no_chd` (rounded to `4` decimal places), `kde_posterior`, and `local_logit_prob` (rounded to `3` decimal places) at `sbp` values `c(102, 118, 140, 180, 206, 218)`. Render.
+Replace the code to compare the local logistic fit on `sbp` with a kernel density classifier, which estimates the density of `sbp` in each class and combines them with Bayes' theorem. Show both at `sbp` of 102, 118, 140, 180, 206, and 218. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -868,7 +843,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-6
 #| echo: false
 learnr2::question(
-  "Compare span = 0.5 local linear logistic regression on sbp against Parzen Gaussian kernel density classification: estimate separate densities f1(x) and f0(x) in the chd == 1 and chd == 0 groups using density(..., from = 100, to = 220, n = 512), and apply Bayes' theorem pi1 * f1(x) / (pi1 * f1(x) + pi0 * f0(x)). Replace the code in that chunk to display sbp, dens_chd and dens_no_chd (rounded to 4 decimal places), kde_posterior, and local_logit_prob (rounded to 3 decimal places) at sbp values c(102, 118, 140, 180, 206, 218). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare the local logistic fit on sbp with a kernel density classifier, which estimates the density of sbp in each class and combines them with Bayes' theorem. Show both at sbp of 102, 118, 140, 180, 206, and 218. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -905,11 +880,11 @@ map_dfr(seq_along(sbp_pts), \(i) {
 
 ###
 
-Both methods agree closely where data are plentiful (`25.2%` vs `26.0%` at `118` mmHg, `33.8%` vs `35.7%` at `140` mmHg), yet in the sparse upper tail (`206` to `218` mmHg) fixed-width Gaussian densities shrink near zero (`0.0002` to `0.0020`) and make `kde_posterior` dip erratically from `0.754` down to `0.733`. Local logistic regression widens its `50%` nearest-neighbor window automatically in sparse regions, climbing smoothly from `0.689` to `0.740`.
+The two methods agree where data are plentiful, 25.2% against 26.0% at 118 mmHg. In the sparse upper tail, the fixed-width densities wobble, while the local fit widens its window and stays smooth.
 
 ### Exercise 7
 
-Before combining all `9` predictors in Naive Bayes classifiers, check how strongly the `8` quantitative features covary. Replace the code in that chunk to compute all unique pairwise Pearson correlations (`var1 < var2`) among the `8` numeric predictors (`sbp` through `age`), rounded to `3` decimal places, and display the top `6` pairs by absolute correlation. Render.
+Replace the code to find the 6 most strongly correlated pairs among the 8 numeric predictors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -917,7 +892,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-7
 #| echo: false
 learnr2::question(
-  "Before combining all 9 predictors in Naive Bayes classifiers, check how strongly the 8 quantitative features covary. Replace the code in that chunk to compute all unique pairwise Pearson correlations (var1 < var2) among the 8 numeric predictors (sbp through age), rounded to 3 decimal places, and display the top 6 pairs by absolute correlation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to find the 6 most strongly correlated pairs among the 8 numeric predictors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -941,11 +916,11 @@ read_csv("data/saheart.csv", show_col_types = FALSE) |>
 
 ###
 
-Body-fat index `adiposity` correlates strongly with `obesity` ($r = 0.717$), `age` ($r = 0.626$), and `ldl` ($r = 0.440$). Because full `9`-dimensional kernel density estimation fails in `462` rows, *Naive Bayes* factors each class density into univariate marginals $f_j(X) = \prod_{k=1}^p f_{jk}(X_k)$, trading correlation bias for massive variance savings.
+`adiposity` correlates at 0.717 with `obesity` and 0.626 with `age`. *Naive Bayes* ignores such correlations, treating the predictors as independent within each class, which cuts variance at the cost of some bias.
 
 ### Exercise 8
 
-Compare three `9`-predictor classifiers across `10` cross-validation folds (`set.seed(606)`): `"Gaussian Naive Bayes"` (`naiveBayes()`), `"Kernel Naive Bayes"` (summing 1D `density(..., adjust = 1.5)` log-likelihood ratios across the `8` continuous features plus discrete `famhist` and prior log-odds), and `"Additive Logistic"` (`glm(chd ~ ., family = binomial)`). Replace the code in that chunk to report `model`, `cv_error` (`(prob > 0.5) != chd`), and `brier_score` (`mean((prob - chd)^2)`) rounded to `3` decimal places. Render.
+Replace the code to compare three classifiers on all 9 predictors, using `set.seed(606)` and 10 folds: Gaussian Naive Bayes, Naive Bayes with kernel densities, and an additive logistic regression. Show each one's cross-validation error and Brier score. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -953,7 +928,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-8
 #| echo: false
 learnr2::question(
-  "Compare three 9-predictor classifiers across 10 cross-validation folds (set.seed(606)): \"Gaussian Naive Bayes\" (naiveBayes()), \"Kernel Naive Bayes\" (summing 1D density(..., adjust = 1.5) log-likelihood ratios across the 8 continuous features plus discrete famhist and prior log-odds), and \"Additive Logistic\" (glm(chd ~ ., family = binomial)). Replace the code in that chunk to report model, cv_error ((prob > 0.5) != chd), and brier_score (mean((prob - chd)^2)) rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare three classifiers on all 9 predictors, using set.seed(606) and 10 folds: Gaussian Naive Bayes, Naive Bayes with kernel densities, and an additive logistic regression. Show each one's cross-validation error and Brier score. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1011,17 +986,17 @@ map_dfr(1:10, \(k) {
 
 ###
 
-Writing Naive Bayes on the log-odds scale yields an additive decomposition $\alpha + \sum_k \log [f_{1k}(X_k) / f_{0k}(X_k)]$ directly analogous to a generalized additive model! Kernel Naive Bayes trims Brier score slightly versus Gaussian Naive Bayes (`0.218` vs `0.222`) on skewed predictors like `tobacco` and `alcohol`, while `"Additive Logistic"` achieves the lowest `cv_error` (`0.281`) and `brier_score` (`0.182`) because joint maximum likelihood accounts for strong collinearity between `adiposity`, `obesity`, and `age`.
+On the log-odds scale, Naive Bayes is a sum of one function per predictor, just like an additive model. The additive logistic regression wins, with an error of 0.281, because fitting all predictors together accounts for the correlations among them.
 
 ### Exercise 9
 
-In your own words, restate what the recent outputs and knowledge drops showed about the low-end risk uptick and Naive Bayes versus logistic regression on `saheart.csv`.
+In your own words, what does Naive Bayes assume about the predictors?
 
 ```{r}
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-9
 #| echo: false
 learnr2::question(
-  "In your own words, restate what the recent outputs and knowledge drops showed about the low-end risk uptick and Naive Bayes versus logistic regression on saheart.csv.",
+  "In your own words, what does Naive Bayes assume about the predictors?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -1032,15 +1007,15 @@ learnr2::question(
 
 ###
 
-Local linear logistic regression uncovers a J-shaped rise in coronary heart disease prevalence at the lowest `sbp` (`36.2%` at `102` mmHg) and lowest `obesity` (`38.5%` at BMI `15`) because `saheart.csv` was collected retrospectively after diagnosed patients had begun treatment to lower blood pressure and weight. Across all nine predictors, Naive Bayes sums univariate log-density ratios under conditional independence (`cv_error = 0.297` for Gaussian and `0.316` for kernel density), whereas additive logistic regression (`cv_error = 0.281`, `brier_score = 0.182`) performs best by adjusting for correlated predictors like `adiposity` and `obesity` ($r = 0.717$).
+Naive Bayes assumes that the predictors are independent within each class, so each class density is a product of one-variable densities. That makes it easy to estimate, but it ignores correlations such as the one between `adiposity` and `obesity`.
 
 ###
 
-That generative-versus-discriminative pairing mirrors Chapter 4: Naive Bayes stands in the same relationship to generalized additive logistic models as linear discriminant analysis stands to linear logistic regression.
+Naive Bayes stands to additive logistic regression as linear discriminant analysis stands to linear logistic regression. The first of each pair models the predictors, and the second models only the outcome.
 
 ### Exercise 10
 
-Make a rough two-panel plot (`scales = "free_x"`) comparing the `span = 0.5` local linear logistic prevalence curve (with a shaded $\pm 1$ standard-error band on the logit scale) against the global linear logistic curve across `45`-point grids on `sbp` and `obesity`, adding jittered binary `chd` points at `0` and `1`. Render.
+Replace the code with a rough two-panel plot of the local logistic curve, with its standard error band, and the global logistic curve, against `sbp` and `obesity`. Add the 0 and 1 values of `chd` as jittered points. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1048,7 +1023,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-10
 #| echo: false
 learnr2::question(
-  "Make a rough two-panel plot (scales = \"free_x\") comparing the span = 0.5 local linear logistic prevalence curve (with a shaded +/- 1 standard-error band on the logit scale) against the global linear logistic curve across 45-point grids on sbp and obesity, adding jittered binary chd points at 0 and 1. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough two-panel plot of the local logistic curve, with its standard error band, and the global logistic curve, against sbp and obesity. Add the 0 and 1 values of chd as jittered points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1104,11 +1079,11 @@ curves |>
 
 ###
 
-Raw `0`/`1` scatter points alone offer almost no visual hint of nonlinearity, which is why local likelihood smoothing is such a valuable diagnostic screen before locking in parametric clinical risk scores.
+The jittered points alone give no hint of the rise at the low end. Local likelihood is a useful check before settling on a straight-line risk model.
 
 ### Exercise 11
 
-Polish that two-panel figure into a publication-ready graphic. Label facets `"Systolic Blood Pressure (mmHg)"` and `"Obesity Index (BMI, kg/m²)"`, order legend entries `"Local Linear Logistic (span = 0.5)"` (solid coral matching its $\pm 1$ SE ribbon) and `"Global Linear Logistic"` (dashed teal), format the vertical axis with `scales::label_percent()`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `36.2%` (`102` mmHg) and `38.5%` (`BMI 15`) retrospective treatment upticks, clean axis labels, and a source caption. Render.
+Improve the plot. Give the panels and legend readable labels, show the y-axis as percentages, and add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme with the legend on top. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1116,7 +1091,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: local-likelihood-and-naive-bayes-on-coronary-risk-11
 #| echo: false
 learnr2::question(
-  "Polish that two-panel figure into a publication-ready graphic. Label facets \"Systolic Blood Pressure (mmHg)\" and \"Obesity Index (BMI, kg/m²)\", order legend entries \"Local Linear Logistic (span = 0.5)\" (solid coral matching its +/- 1 SE ribbon) and \"Global Linear Logistic\" (dashed teal), format the vertical axis with scales::label_percent(), apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 36.2% (102 mmHg) and 38.5% (BMI 15) retrospective treatment upticks, clean axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Give the panels and legend readable labels, show the y-axis as percentages, and add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme with the legend on top. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1206,7 +1181,7 @@ curves |>
 
 ###
 
-Notice how the pointwise $\pm 1$ standard-error bands flare out below `110` mmHg, above `195` mmHg, below `BMI 18`, and above `BMI 38`: even with a `50%` nearest-neighbor span, sparse extremes carry genuine finite-sample uncertainty that smooth curves without ribbons would hide.
+The bands flare out at the extremes of both predictors. Even with a span of half the data, sparse regions carry real uncertainty that a curve without a band would hide.
 
 ### Exercise 12
 
@@ -1227,17 +1202,17 @@ learnr2::question(
 
 ###
 
-The two-panel chart compares estimated coronary heart disease prevalence across systolic blood pressure (`101` to `218` mmHg) and obesity (`14.7` to `46.6` $\text{kg/m}^2$) for `462` South African men using `span = 0.5` local linear logistic smoothing with $\pm 1$ standard-error bands alongside global linear logistic curves. While the global curves climb monotonically from roughly `20%`–`23%` to `59%`–`71%`, both local linear curves reveal J-shaped upticks at the lowest values — `36.2%` at `102` mmHg and `38.5%` at BMI `15` — before dipping near `26%`–`27%` and rising steadily at higher risk levels.
+The chart shows the estimated rate of heart disease against blood pressure and obesity for 462 men, from local and global logistic fits. The global curves climb steadily, while the local curves rise at the low end, to 36.2% at 102 mmHg and 38.5% at a BMI of 15.
 
 ###
 
-Radial basis function expansions $f(x) = \sum_{j=1}^M \beta_j D(\|x - \xi_j\|/\lambda_j)$ and Gaussian mixtures $f(x) = \sum_{m=1}^M \alpha_m \phi(x \mid \mu_m, \Sigma_m)$ bridge these local kernel weights to parametric basis and EM models in Chapters 8, 11, and 12.
+Radial basis functions and Gaussian mixtures build models from kernels centered at a few chosen points. They link kernel smoothing to models with a fixed set of parameters.
 
 ## Summary
 
-This tutorial covered Chapter 6: Kernel Smoothing Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how kernel weights localize regression, likelihood, and density estimation by mapping radial velocities across `323` spectrograph positions in spiral galaxy NGC 7531 and modeling coronary heart disease prevalence across `462` South African men.
+This tutorial covered Chapter 6: Kernel Smoothing Methods from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You learned how kernel weights localize regression, likelihood, and density estimation, using gas velocities at 323 points in the galaxy NGC 7531 and heart disease in 462 South African men.
 
-For foundational methodology behind local polynomial regression and local likelihood, consult William Cleveland's original article [*Robust Locally Weighted Regression and Smoothing Scatterplots*](https://doi.org/10.1080/01621459.1979.10481038) in the *Journal of the American Statistical Association* and Clive Loader's monograph [*Local Regression and Likelihood*](https://doi.org/10.1007/b98858).
+For more, read William Cleveland's original article [*Robust Locally Weighted Regression and Smoothing Scatterplots*](https://doi.org/10.1080/01621459.1979.10481038) in the *Journal of the American Statistical Association* and Clive Loader's monograph [*Local Regression and Likelihood*](https://doi.org/10.1007/b98858).
 
 ### Exercise 1
 
@@ -1261,7 +1236,7 @@ Your answer should look like `https://github.com/your-github-username/kernel-smo
 
 ###
 
-Your finished Quarto page pairs a `323`-point celestial velocity surface (`GCV RMSE = 14.4 km/s` from `span = 0.15` 2D local linear smoothing) with a `462`-man coronary risk analysis uncovering retrospective treatment upticks via local binomial likelihood and benchmarking Naive Bayes against additive logistic regression (`cv_error = 0.281`).
+Your page pairs a smooth velocity map of a galaxy with a heart disease analysis that found a rise in risk at the low end of blood pressure and weight.
 
 ### Exercise 2
 
@@ -1289,7 +1264,7 @@ Your answer should look like `https://your-github-username.github.io/kernel-smoo
 
 ###
 
-Kernel smoothing trades training-time optimization for query-time computation ($O(N)$ work per evaluation unless accelerated on triangulation grids like `loess()`), making local polynomials ideal for low-dimensional exploration and diagnostics before fitting structured global models.
+Kernel smoothers do little work when fitting and much when predicting, since each new point needs its own fit. That makes them best for exploring data in one or two dimensions.
 
 ## Your Answers
 

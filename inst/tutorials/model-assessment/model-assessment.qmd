@@ -36,7 +36,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 7: Model Assessment and Selection from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how optimism penalties, cross-validation, and bootstrap estimators measure generalization error by comparing subset-selection criteria across `97` prostatectomy patients and auditing feature-screening leakage on high-dimensional noise. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 7: Model Assessment and Selection from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will compare ways to estimate prediction error, first on 97 prostate cancer patients and then on data that are pure noise. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -74,7 +74,7 @@ analysis_files
 
 ###
 
-Chapter 7 separates two distinct goals: *model selection* compares candidate complexity levels to pick a winning specification, while *model assessment* estimates how accurately that chosen specification predicts brand-new observations. When data are plentiful, splitting rows into roughly `50%` training, `25%` validation, and `25%` locked-away test data solves both tasks cleanly.
+*Model selection* picks the best of several candidate models, while *model assessment* estimates how well the chosen model predicts new data. With plenty of data, a common plan is to use half of it for training, a quarter for validation, and a quarter for a final test.
 
 ### Exercise 2
 
@@ -104,7 +104,7 @@ library(scales)
 
 ###
 
-Loading **tidyverse** attaches **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, **[purrr](https://purrr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for tabular workflows and graphics. Alongside them, **class** supplies nearest-neighbor classifiers (`knn()`) and **broom** extracts model-level fit diagnostics (`glance()`).
+**class** supplies the nearest-neighbor classifier used in the second section. **broom** turns a fitted model into a one-row tibble of fit statistics.
 
 ### Exercise 3
 
@@ -131,11 +131,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Under additive noise $Y = f(X) + \varepsilon$ with $\text{Var}(\varepsilon) = \sigma_\varepsilon^2$, squared-error prediction risk at a target point $x_0$ splits into irreducible noise $\sigma_\varepsilon^2$, squared bias $[\text{E}\hat{f}(x_0) - f(x_0)]^2$, and estimation variance $\text{Var}(\hat{f}(x_0))$. Adding predictors or shrinking neighborhood size cuts bias while driving up variance, producing an interior complexity sweet spot.
+The expected prediction error at a point splits into three parts: irreducible noise, squared bias, and variance. A more complex model usually lowers the bias but raises the variance, so test error is lowest at some middle level of complexity.
 
 ## Optimism and information criteria in subset selection
 
-Training error falls mechanically whenever predictors enter a linear regression because the fitted slopes adapt directly to the observed outcomes. Using the `97`-patient Stamey et al. (`1989`) radical prostatectomy cohort, this section compares analytical optimism penalties ($C_p$, AIC, and BIC), `10`-fold cross-validation, and held-out test error across best-subset models of sizes `1` through `8`.
+Training error always falls as a regression adds predictors. This section asks which measures of error can pick a good number of predictors for the 97 prostate cancer patients of Stamey et al. (1989).
 
 ### Exercise 1
 
@@ -162,11 +162,11 @@ prostate.csv
 
 ###
 
-Conditional test error $\text{Err}_{\mathcal{T}} = \text{E}[L(Y, \hat{f}(X)) \mid \mathcal{T}]$ evaluates one specific fitted model holding the training sample $\mathcal{T}$ fixed, whereas expected prediction error $\text{Err} = \text{E}[\text{Err}_{\mathcal{T}}]$ averages over random training samples too. Almost all analytical and resampling criteria estimate $\text{Err}$ rather than $\text{Err}_{\mathcal{T}}$.
+The test error of one fitted model, with its training set held fixed, is not the same as the expected error, which averages over many possible training sets. Most methods in this chapter, cross-validation included, estimate the expected error.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/prostate.csv` without column-type messages and summarizes `n`, `lpsa_mean`, and `lpsa_sd` grouped by `split` (`"Train"` when `train` is `TRUE`, `"Test"` when `FALSE`), rounded to `3` decimal places. Render.
+Add a new chunk to `analysis.qmd` that reads `data/prostate.csv` and reports, for the training and test patients separately, the number of patients and the mean and standard deviation of `lpsa`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -174,7 +174,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimism-and-information-criteria-in-subset-selection-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/prostate.csv without column-type messages and summarizes n, lpsa_mean, and lpsa_sd grouped by split (\"Train\" when train is TRUE, \"Test\" when FALSE), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk to analysis.qmd that reads data/prostate.csv and reports, for the training and test patients separately, the number of patients and the mean and standard deviation of lpsa. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -197,11 +197,11 @@ read_csv("data/prostate.csv", show_col_types = FALSE) |>
 
 ###
 
-The benchmark partition assigns `67` patients to `"Train"` (`lpsa_mean = 2.452`, `lpsa_sd = 1.208`) and `30` patients to `"Test"` (`lpsa_mean = 2.540`, `lpsa_sd = 1.045`). Keeping those `30` test patients untouched in a vault while choosing subset size on the `67` training patients prevents selection bias in our final test check.
+The data come already split into 67 training patients and 30 test patients. We choose a model using only the 67 and save the 30 for one honest check at the end.
 
 ### Exercise 3
 
-Fit the full `8`-predictor ordinary least squares regression of `lpsa` on the `67` training patients (`train == TRUE`). Replace the code in that chunk to display `n_train`, `df_hat` (`sum(hatvalues(...))`), `df_residual`, residual standard error `sigma`, noise-variance estimate `sigma_sq` (`sigma^2`), and `r_squared`, rounded to `3` decimal places. Render.
+Replace the code so that it fits a linear regression of `lpsa` on all 8 predictors, using only the training patients. Show its effective number of parameters, its residual degrees of freedom, its residual standard error and variance, and its R-squared. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -209,7 +209,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimism-and-information-criteria-in-subset-selection-3
 #| echo: false
 learnr2::question(
-  "Fit the full 8-predictor ordinary least squares regression of lpsa on the 67 training patients (train == TRUE). Replace the code in that chunk to display n_train, df_hat (sum(hatvalues(...))), df_residual, residual standard error sigma, noise-variance estimate sigma_sq (sigma^2), and r_squared, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it fits a linear regression of lpsa on all 8 predictors, using only the training patients. Show its effective number of parameters, its residual degrees of freedom, its residual standard error and variance, and its R-squared. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -238,11 +238,11 @@ glance(full_fit) |>
 
 ###
 
-For any linear smoother $\hat{\mathbf{y}} = S\mathbf{y}$, the effective number of parameters equals $\text{df}(S) = \text{trace}(S) = \sum_{i=1}^N S_{ii}$, which here sums to `9` (`1` intercept plus `8` slopes), leaving `58` residual degrees of freedom. Mallows' $C_p$ and scaled BIC plug in this low-bias full-model residual variance $\hat{\sigma}_\varepsilon^2 = 0.507$ (`sigma = 0.712`).
+For a linear fit, the effective number of parameters is the sum of the diagonal of the hat matrix, here 9, an intercept plus 8 slopes. The residual variance, 0.507, is the noise estimate that the penalties below will use.
 
 ### Exercise 4
 
-Across subset sizes `d = 1` through `8`, search all $\binom{8}{d}$ combinations of the `8` clinical predictors (`combn()`) on the `67` training patients to find the lowest-RSS linear model of each size. Replace the code in that chunk to return an `8`-row tibble with `d`, `n_subsets`, `predictors` (joined by `" + "`), `rss` (rounded to `1` decimal place), and `train_mse` (`RSS / 67`, rounded to `3` decimal places). Render.
+For each subset size from 1 to 8, find the combination of predictors with the lowest residual sum of squares on the training patients. Show its predictors, its residual sum of squares, and its training MSE. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -250,7 +250,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimism-and-information-criteria-in-subset-selection-4
 #| echo: false
 learnr2::question(
-  "Across subset sizes d = 1 through 8, search all combinations of the 8 clinical predictors (combn()) on the 67 training patients to find the lowest-RSS linear model of each size. Replace the code in that chunk to return an 8-row tibble with d, n_subsets, predictors (joined by \" + \"), rss (rounded to 1 decimal place), and train_mse (RSS / 67, rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For each subset size from 1 to 8, find the combination of predictors with the lowest residual sum of squares on the training patients. Show its predictors, its residual sum of squares, and its training MSE. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -283,11 +283,11 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Across all `255` non-empty subsets, `train_mse` drops monotonically from `0.665` at `d = 1` (`lcavol`, `rss = 44.5`) to `0.521` at `d = 3` (`lcavol + lweight + svi`, `rss = 34.9`) and `0.439` at `d = 7` and `d = 8` (`rss = 29.4`, where adding `gleason` last shaves off barely `0.01` in RSS). Training error alone never penalizes redundant features.
+Training MSE falls at every step, from 0.665 with `lcavol` alone to 0.439 with all 8 predictors. Training error never charges a model for the predictors it adds.
 
 ### Exercise 5
 
-Adjust those `8` training MSEs for in-sample optimism on the `67` training patients using `sigma_sq` from the full `8`-predictor training fit (`0.507`). Replace the code in that chunk to return `d`, `train_mse`, `optimism` (`2 * d * sigma_sq / 67`), Mallows' $C_p$ / Gaussian AIC in-sample error `cp_err` (`train_mse + optimism`), Gaussian `bic` (`67 * log(train_mse) + log(67) * d`, rounded to `1` decimal place), and MSE-scaled `bic_scaled` (`train_mse + log(67) * d * sigma_sq / 67`), with MSE columns rounded to `3` decimal places. Render.
+For each subset size, add the optimism penalty, the $C_p$ estimate of in-sample error, and BIC, both in its usual form and on the scale of an MSE. Use the full model's residual variance as the noise estimate. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -295,7 +295,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimism-and-information-criteria-in-subset-selection-5
 #| echo: false
 learnr2::question(
-  "Adjust those 8 training MSEs for in-sample optimism on the 67 training patients using sigma_sq from the full 8-predictor training fit. Replace the code in that chunk to return d, train_mse, optimism (2 * d * sigma_sq / 67), Mallows' Cp / Gaussian AIC in-sample error cp_err (train_mse + optimism), Gaussian bic (67 * log(train_mse) + log(67) * d, rounded to 1 decimal place), and MSE-scaled bic_scaled (train_mse + log(67) * d * sigma_sq / 67), with MSE columns rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For each subset size, add the optimism penalty, the Cp estimate of in-sample error, and BIC, both in its usual form and on the scale of an MSE. Use the full model's residual variance as the noise estimate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -332,11 +332,11 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Average in-sample optimism equals $\omega = \frac{2}{N}\sum_{i=1}^N \text{Cov}(\hat{y}_i, y_i) = \frac{2d}{N}\sigma_\varepsilon^2$, adding `0.015` per slope (`0.121` at `d = 8`), whereas BIC replaces the factor `2` with $\log(67) = 4.205$, charging more than twice as much per added feature! Consequently `cp_err` drifts down to `0.545` at `d = 7`, while `bic` (`-31.2` at `d = 2`, `-31.1` at `d = 3`) and `bic_scaled` (`0.617` across `d = 2` to `4`, lowest unrounded at `d = 3`) favor `2` to `3` predictors.
+BIC charges each added predictor more than twice what $C_p$ charges. As a result, $C_p$ is lowest at 7 predictors, while BIC prefers 2 or 3.
 
 ### Exercise 6
 
-Convert those `8` Gaussian `bic` values into approximate Bayesian posterior model probabilities under a uniform prior over the `8` winning subset sizes: $\widehat{\Pr}(\mathcal{M}_d \mid Z) = \exp(-\frac{1}{2}\Delta_d) / \sum_{\ell=1}^8 \exp(-\frac{1}{2}\Delta_\ell)$, where $\Delta_d = \text{BIC}_d - \min_\ell \text{BIC}_\ell$. Replace the code in that chunk to return `d`, `bic` (rounded to `1` decimal place), `delta_bic` (rounded to `2` decimal places), and `post_prob` (rounded to `3` decimal places). Render.
+Convert each subset size's BIC into an approximate posterior probability that it is the best model, giving every size the same prior weight. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -344,7 +344,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimism-and-information-criteria-in-subset-selection-6
 #| echo: false
 learnr2::question(
-  "Convert those 8 Gaussian bic values into approximate Bayesian posterior model probabilities under a uniform prior over the 8 winning subset sizes: exp(-0.5 * delta_bic) / sum(exp(-0.5 * delta_bic)), where delta_bic = bic - min(bic). Replace the code in that chunk to return d, bic (rounded to 1 decimal place), delta_bic (rounded to 2 decimal places), and post_prob (rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Convert each subset size's BIC into an approximate posterior probability that it is the best model, giving every size the same prior weight. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -378,44 +378,19 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Subset sizes `d = 2` (`post_prob = 0.302`), `d = 3` (`0.282`), and `d = 4` (`0.273`) together concentrate `85.7%` of posterior probability, whereas `d = 1` (`0.005`) and the full `d = 8` model (`0.002`) are strongly disfavored. Minimum description length (MDL) arrives at the exact same penalty from Shannon coding theory by summing the code length of the `d` parameters and the residuals.
+Subset sizes 2 to 4 together get 85.7% of the posterior probability, and the full model gets almost none. Minimum description length, an idea from coding theory, arrives at the same penalty as BIC.
 
 ### Exercise 7
 
-Describe what the last two tables show about how training MSE, $C_p$, and BIC compare across subset sizes `1` through `8`.
+For each winning subset, treated as fixed, compare $C_p$ with leave-one-out cross-validation and generalized cross-validation. Show the trace of the hat matrix too. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: optimism-and-information-criteria-in-subset-selection-7
 #| echo: false
 learnr2::question(
-  "Describe what the last two tables show about how training MSE, Cp, and BIC compare across subset sizes 1 through 8.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-Training MSE drops steadily from `0.665` with one predictor to `0.439` with seven or eight predictors, whereas $C_p$ adds a lighter `2 * d` optimism penalty and reaches its lowest value of `0.545` at `d = 7`. Because BIC penalizes each extra predictor by $\log(67) = 4.205$ instead of `2`, it peaks on compact models of `2` to `4` predictors, giving `30.2%` posterior weight to `d = 2`, `28.2%` to `d = 3`, and only `0.2%` to `d = 8`.
-
-###
-
-BIC is asymptotically *consistent* for model selection — picking the true finite model with probability approaching `1` as $N \to \infty$ — whereas AIC tends to over-select in large samples yet often predicts well when weak effects taper gradually.
-
-### Exercise 8
-
-Check how closely analytical $C_p$ matches leave-one-out cross-validation (`loocv_mse`) and generalized cross-validation (`gcv_mse`) for the `8` winning subsets on the `67` training patients, using the exact linear-smoother leverage formulas $\frac{1}{N}\sum_{i=1}^N [(y_i - \hat{y}_i)/(1 - S_{ii})]^2$ and $\frac{1}{N}\sum_{i=1}^N [(y_i - \hat{y}_i)/(1 - \text{trace}(S)/N)]^2$. Replace the code in that chunk to return `d`, `df_trace`, `cp_err`, `loocv_mse`, and `gcv_mse`, rounded to `3` decimal places. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-8
-#| echo: false
-learnr2::question(
-  "Check how closely analytical Cp matches leave-one-out cross-validation (loocv_mse) and generalized cross-validation (gcv_mse) for the 8 winning subsets on the 67 training patients, using the exact linear-smoother leverage formulas mean((res / (1 - h))^2) and mean((res / (1 - sum(h) / N))^2). Replace the code in that chunk to return d, df_trace, cp_err, loocv_mse, and gcv_mse, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For each winning subset, treated as fixed, compare Cp with leave-one-out cross-validation and generalized cross-validation. Show the trace of the hat matrix too. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -424,7 +399,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-8-answer
+#| label: optimism-and-information-criteria-in-subset-selection-7-answer
 #| echo: true
 prostate <- read_csv("data/prostate.csv", show_col_types = FALSE)
 tr <- filter(prostate, train)
@@ -454,19 +429,19 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Because $(1 - x)^{-2} \approx 1 + 2x$ for small average leverage $x = \text{trace}(S)/N$, `gcv_mse` (`0.607` at `d = 2`, `0.567` at `d = 7`) and `loocv_mse` (`0.605` and `0.564`) move almost in lockstep with `cp_err` (`0.584` and `0.545`). Crucially, all three formulas treat the winning `d`-variable subset as if it were fixed ahead of time, ignoring the search over $\binom{8}{d}$ candidates!
+At 7 predictors, leave-one-out CV gives 0.564 and generalized CV gives 0.567, close to the 0.545 of $C_p$. All three treat the chosen subset as fixed and ignore the search that found it.
 
-### Exercise 9
+### Exercise 8
 
-Now evaluate honest `10`-fold cross-validation (`cv_mse`) alongside actual held-out `test_mse` on the `30` test patients (`!train`). Set `set.seed(707)` and assign `fold_id <- sample(rep(1:10, length.out = nrow(tr)))`, re-selecting the lowest-RSS `d`-predictor subset *inside* each training fold before predicting the held-out fold. Replace the code in that chunk to return `d`, `train_mse`, `cp_err`, `bic_scaled`, `cv_mse`, and `test_mse`, rounded to `3` decimal places. Render.
+Add 10-fold cross-validation that reruns the best-subset search inside each fold, and the MSE on the 30 test patients, next to training MSE, $C_p$, and scaled BIC. Set the seed to 707 before assigning folds. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-9
+#| label: optimism-and-information-criteria-in-subset-selection-8
 #| echo: false
 learnr2::question(
-  "Now evaluate honest 10-fold cross-validation (cv_mse) alongside actual held-out test_mse on the 30 test patients (!train). Set set.seed(707) and assign fold_id <- sample(rep(1:10, length.out = nrow(tr))), re-selecting the lowest-RSS d-predictor subset inside each training fold before predicting the held-out fold. Replace the code in that chunk to return d, train_mse, cp_err, bic_scaled, cv_mse, and test_mse, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add 10-fold cross-validation that reruns the best-subset search inside each fold, and the MSE on the 30 test patients, next to training MSE, Cp, and scaled BIC. Set the seed to 707 before assigning folds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -475,7 +450,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-9-answer
+#| label: optimism-and-information-criteria-in-subset-selection-8-answer
 #| echo: true
 prostate <- read_csv("data/prostate.csv", show_col_types = FALSE)
 tr <- filter(prostate, train)
@@ -520,19 +495,19 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Held-out `test_mse` hits its global minimum of `0.401` at `d = 3` (`lcavol + lweight + svi`) before climbing to `0.549` at `d = 6` and `0.521` at `d = 8`, matching `bic_scaled`'s sweet spot! Meanwhile, honest `cv_mse` spikes to `0.684` at `d = 3` and `0.687` at `d = 5` — far above `cp_err` (`0.566` and `0.554`) — because discrete subset searches across $\binom{8}{d}$ candidates switch predictors across folds and spend more than `d` effective degrees of freedom.
+Test MSE is lowest at 3 predictors, 0.401, the size that scaled BIC also picks. Honest CV runs well above $C_p$ because the search picks different predictors in different folds, which uses up more degrees of freedom than the predictor count suggests.
 
-### Exercise 10
+### Exercise 9
 
-Make a rough line-and-point chart plotting those five criteria (`Training MSE`, `Cp / AIC In-Sample`, `BIC-Scaled`, `10-Fold CV`, and `Test MSE`) on the vertical axis against subset size `d` (`1` to `8`) on the horizontal axis, colored by criterion. Render.
+Replace the code with a rough plot of all five error measures against subset size, with one line for each measure. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-10
+#| label: optimism-and-information-criteria-in-subset-selection-9
 #| echo: false
 learnr2::question(
-  "Make a rough line-and-point chart plotting those five criteria (Training MSE, Cp / AIC In-Sample, BIC-Scaled, 10-Fold CV, and Test MSE) on the vertical axis against subset size d (1 to 8) on the horizontal axis, colored by criterion. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough plot of all five error measures against subset size, with one line for each measure. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -543,7 +518,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-10-answer
+#| label: optimism-and-information-criteria-in-subset-selection-9-answer
 #| echo: true
 #| fig-alt: "Line-and-point chart of five error criteria across best-subset sizes d from 1 to 8 on the prostate cancer dataset. Training MSE decreases monotonically from 0.665 to 0.439, Test MSE dips to a sharp minimum of 0.401 at d = 3, BIC-Scaled bottoms near d = 2 to 4 around 0.617, Cp / AIC In-Sample flattens near 0.545 at d = 7, and 10-Fold CV zig-zags between 0.537 and 0.703."
 prostate <- read_csv("data/prostate.csv", show_col_types = FALSE)
@@ -593,19 +568,19 @@ map_dfr(1:8, \(d) {
 
 ###
 
-Notice the level shift between the training-derived curves (`0.54` to `0.70`) and the `30`-patient `Test MSE` curve (`0.40` to `0.55`): random sample-to-sample spread (`sd = 1.045` in test vs `1.208` in train) shifts absolute error vertically while preserving `d = 3` as the clearest generalization winner.
+The test curve sits below the others because the 30 test patients happen to have less spread in `lpsa`. Its level differs, but it still points to 3 predictors.
 
-### Exercise 11
+### Exercise 10
 
-Polish that chart into a publication-ready figure. Order the legend `"Training MSE"`, `"Cp / AIC In-Sample"`, `"BIC-Scaled"`, `"10-Fold CV"`, and `"Test MSE"`, mark integer breaks `1` through `8` on the horizontal axis, draw a vertical dashed reference line at `d = 3`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `0.439`, `0.401`, and `0.617`, clear axis labels, and a source caption. Render.
+Improve the plot, marking 3 predictors with a dashed line. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-11
+#| label: optimism-and-information-criteria-in-subset-selection-10
 #| echo: false
 learnr2::question(
-  "Polish that chart into a publication-ready figure. Order the legend \"Training MSE\", \"Cp / AIC In-Sample\", \"BIC-Scaled\", \"10-Fold CV\", and \"Test MSE\", mark integer breaks 1 through 8 on the horizontal axis, draw a vertical dashed reference line at d = 3, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 0.439, 0.401, and 0.617, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot, marking 3 predictors with a dashed line. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -616,7 +591,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-11-answer
+#| label: optimism-and-information-criteria-in-subset-selection-10-answer
 #| echo: true
 #| fig-alt: "Publication-ready multi-criterion line chart comparing Training MSE, Cp / AIC In-Sample, BIC-Scaled, 10-Fold CV, and Test MSE across subset sizes d = 1 through 8 for 97 prostatectomy patients, with a vertical dashed line at d = 3. Training MSE drops to 0.439 at d = 8, whereas held-out Test MSE reaches its minimum of 0.401 at d = 3 alongside BIC-Scaled at 0.617."
 prostate <- read_csv("data/prostate.csv", show_col_types = FALSE)
@@ -684,14 +659,14 @@ map_dfr(1:8, \(d) {
 
 ###
 
-When a cross-validation curve is flat or noisy across several sizes (`0.606` at `d = 2` vs `0.537` at `d = 7`), analysts apply the *one-standard-error rule*: pick the most parsimonious model whose CV error lies within one standard error of the curve's minimum, which trims away weak predictors just as BIC does.
+When a CV curve is flat or noisy, the *one-standard-error rule* picks the simplest model whose CV error is within one standard error of the minimum. Like BIC, it trims weak predictors.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-12
+#| label: optimism-and-information-criteria-in-subset-selection-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -705,13 +680,13 @@ learnr2::question(
 
 ###
 
-The line chart compares five mean squared error criteria across best-subset linear models from `1` to `8` predictors on the prostate cancer dataset. `Training MSE` declines monotonically from `0.665` to `0.439`, whereas held-out `Test MSE` hits a sharp minimum of `0.401` at `d = 3` (marked by the dashed vertical line) and `BIC-Scaled` likewise favors compact subsets near `d = 3` (`0.617`) before rising toward `0.694` at `d = 8`.
+The plot shows five measures of error for the best subsets of 1 to 8 predictors. Training MSE keeps falling, to 0.439, but test MSE is lowest at 3 predictors, 0.401, where scaled BIC also points.
 
 ###
 
-Parameter counting breaks down altogether on nonlinear classes: Vapnik-Chervonenkis (VC) theory defines complexity as the largest point configuration a function class can *shatter* (separate under every binary labeling), showing why $\mathbb{I}(\sin(\alpha x) > 0)$ has infinite VC dimension with just one scalar parameter $\alpha$ while lines in $\mathbb{R}^2$ have VC dimension `3`.
+Counting parameters fails for some nonlinear models. The *Vapnik-Chervonenkis dimension* measures complexity instead, as the largest set of points that a class of functions can separate under every possible labeling.
 
-### Exercise 13
+### Exercise 12
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -722,7 +697,7 @@ Add prostate subset selection criteria analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: optimism-and-information-criteria-in-subset-selection-13
+#| label: optimism-and-information-criteria-in-subset-selection-12
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add prostate subset selection criteria analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -741,15 +716,15 @@ a1b2c3d Initial setup
 
 ###
 
-Because VC bounds and effective parameter counts are rarely tractable for multi-stage adaptive classifiers, cross-validation and the bootstrap serve as universal error estimators — provided every supervised step stays strictly inside each resample.
+Effective parameter counts and VC dimensions are hard to compute for complex models. Cross-validation and the bootstrap work for any model, as long as every step that uses the outcome is repeated inside each resample.
 
 ## Feature-screening leakage and bootstrap error estimation
 
-Genomic and proteomic studies routinely measure thousands of candidate predictors on only a few dozen patients and pre-screen the strongest univariate correlations before fitting a classifier. This section reproduces Chapter 7's pure-noise cross-validation pitfall (`N = 50`, `p = 3,000`) and compares `5`-fold cross-validation, leave-one-out cross-validation, and the `.632` and `.632+` bootstrap estimators.
+Genomic studies often measure thousands of predictors on a few dozen patients and screen for the strongest before fitting a model. This section shows how screening on all the data fools cross-validation, and then tests bootstrap estimates of error.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd`. Set `set.seed(707)`, generate `N = 50` observations across `p = 3,000` independent standard normal features (`matrix(rnorm(50 * 3000), nrow = 50, ncol = 3000)`) and a balanced binary outcome `y = rep(0:1, each = 25)` completely independent of `X`, and summarize `n_obs`, `n_features`, `class_1_share`, `max_abs_cor` (largest absolute Pearson correlation with `y`), and `top_100_min_cor` (`100`th largest absolute correlation), rounded to `3` decimal places. Render.
+Start a new chunk. Set the seed to 707 and simulate 50 rows of 3,000 standard normal features, and an outcome of 25 zeros followed by 25 ones. Report the largest absolute correlation between a feature and the outcome, and the 100th largest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -757,7 +732,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd. Set set.seed(707), generate N = 50 observations across p = 3,000 independent standard normal features (matrix(rnorm(50 * 3000), nrow = 50, ncol = 3000)) and a balanced binary outcome y = rep(0:1, each = 25) completely independent of X, and summarize n_obs, n_features, class_1_share, max_abs_cor (largest absolute Pearson correlation with y), and top_100_min_cor (100th largest absolute correlation), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk. Set the seed to 707 and simulate 50 rows of 3,000 standard normal features, and an outcome of 25 zeros followed by 25 ones. Report the largest absolute correlation between a feature and the outcome, and the 100th largest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -784,11 +759,11 @@ tibble(
 
 ###
 
-Even though every single column of `X` is pure Gaussian white noise with zero true relationship to `y` (true Bayes error `50%`), searching `3,000` columns across `50` rows turns up a spurious correlation of `0.492` and `100` features all exceeding `0.301` by pure chance!
+No feature has any real link to the outcome, yet the best of the 3,000 has a correlation of 0.492. The top 100 all exceed 0.301 by chance alone.
 
 ### Exercise 2
 
-Audit how those `100` pre-screened noise features behave on a held-out fold. Using `set.seed(707)` on the same `X`, `y`, and `folds <- sample(rep(1:5, each = 10))`, compare `"Wrong (All 50 Samples)"` (top `100` features by `|cor(X, y)|`) against `"Right (40 Training Samples)"` (top `100` features by `|cor(X[folds != 1, ], y[folds != 1])|`). Multiply each selected feature's correlation on fold `1` (`folds == 1`) by the sign of its correlation on the `40` training rows (`folds != 1`), and summarize `mean_val_cor` and `sd_val_cor` across the `100` features, rounded to `3` decimal places. Render.
+With the same seed, split the rows into 5 folds and hold out fold 1. Compare the held-out correlations of the top 100 features chosen from all 50 rows with those of the top 100 chosen from the 40 training rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -796,7 +771,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-2
 #| echo: false
 learnr2::question(
-  "Audit how those 100 pre-screened noise features behave on a held-out fold. Using set.seed(707) on the same X, y, and folds <- sample(rep(1:5, each = 10)), compare \"Wrong (All 50 Samples)\" (top 100 features by |cor(X, y)|) against \"Right (40 Training Samples)\" (top 100 features by |cor(X[folds != 1, ], y[folds != 1])|). Multiply each selected feature's correlation on fold 1 (folds == 1) by the sign of its correlation on the 40 training rows (folds != 1), and summarize mean_val_cor and sd_val_cor across the 100 features, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With the same seed, split the rows into 5 folds and hold out fold 1. Compare the held-out correlations of the top 100 features chosen from all 50 rows with those of the top 100 chosen from the 40 training rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -829,11 +804,11 @@ tibble(
 
 ###
 
-Features screened across all `50` observations carry an artificial `0.340` average signed correlation on the `"held-out"` `10` rows because those `10` validation labels helped select them! When screening uses only the `40` training rows, held-out correlations collapse to `0.033` (indistinguishable from zero).
+Features picked using all the rows keep an average correlation of 0.340 in the held-out fold, because its labels helped pick them. Features picked from the training rows alone show 0.033, about zero.
 
 ### Exercise 3
 
-Compare `5`-fold cross-validated `1`-nearest-neighbor (`knn(..., k = 1)`) misclassification error on that single `set.seed(707)` pure-noise dataset across three pipelines: `"Wrong 5-Fold CV"` (screen top `100` correlated features across all `50` rows before `5`-fold `1`-NN), `"Right 5-Fold CV"` (screen top `100` correlated features inside each `40`-row training fold), and `"Unsupervised Filter + Right CV"` (pre-filter the `1,000` highest-variance columns across all `50` rows without using `y`, then screen top `100` correlated features inside each training fold), rounded to `3` decimal places. Render.
+Estimate the 5-fold CV error of a 1-nearest-neighbor classifier on these data in three ways: screening the top 100 features on all rows, screening inside each fold, and keeping the 1,000 highest-variance features before screening inside each fold. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -841,7 +816,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-3
 #| echo: false
 learnr2::question(
-  "Compare 5-fold cross-validated 1-nearest-neighbor (knn(..., k = 1)) misclassification error on that single set.seed(707) pure-noise dataset across three pipelines: \"Wrong 5-Fold CV\" (screen top 100 correlated features across all 50 rows before 5-fold 1-NN), \"Right 5-Fold CV\" (screen top 100 correlated features inside each 40-row training fold), and \"Unsupervised Filter + Right CV\" (pre-filter the 1,000 highest-variance columns across all 50 rows without using y, then screen top 100 correlated features inside each training fold), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Estimate the 5-fold CV error of a 1-nearest-neighbor classifier on these data in three ways: screening the top 100 features on all rows, screening inside each fold, and keeping the 1,000 highest-variance features before screening inside each fold. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -884,11 +859,11 @@ tibble(
 
 ###
 
-On this draw of pure noise, `"Wrong 5-Fold CV"` reports `0` errors (`100%` illusory accuracy!), whereas both `"Right 5-Fold CV"` and `"Unsupervised Filter + Right CV"` report `0.32`. Initial *unsupervised* steps that ignore outcome labels `y` — such as dropping low-variance genes — are the sole exception allowed outside cross-validation folds because they give predictors no peek at validation classes.
+Screening on all rows reports 0 errors on pure noise, while both honest pipelines report 0.32. A step that ignores the outcome, such as dropping low-variance features, can safely happen before the split.
 
 ### Exercise 4
 
-Test how bootstrap error estimators handle extreme overfitting (`1`-nearest-neighbor where training error is identically `0`) on pure noise. Replace the code in that chunk: set `set.seed(707)`, generate `N = 50` rows of `p = 20` independent `N(0, 1)` features with `y = rep(0:1, each = 25)`, draw `B = 200` bootstrap resamples of size `50` with replacement, and return `oob_share` (fraction of observation-resample pairs omitted), `naive_boot` ($\widehat{\text{Err}}_{\text{boot}}$), leave-one-out bootstrap `loo_boot` ($\widehat{\text{Err}}^{(1)}$ on out-of-bag resamples), `boot_632` ($0.368 \cdot \text{err} + 0.632 \cdot \widehat{\text{Err}}^{(1)}$), and `boot_632plus` ($\widehat{\text{Err}}^{(.632+)}$ with no-information rate $\hat{\gamma} = 0.5$), rounded to `3` decimal places. Render.
+Replace the code. With seed 707, simulate 50 rows of 20 noise features and the same outcome. Using 200 bootstrap samples, estimate the error of 1-nearest-neighbor with the naive, leave-one-out, .632, and .632+ bootstraps, and show the out-of-bag share. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -896,7 +871,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-4
 #| echo: false
 learnr2::question(
-  "Test how bootstrap error estimators handle extreme overfitting (1-nearest-neighbor where training error is identically 0) on pure noise. Replace the code in that chunk: set set.seed(707), generate N = 50 rows of p = 20 independent N(0, 1) features with y = rep(0:1, each = 25), draw B = 200 bootstrap resamples of size 50 with replacement, and return oob_share (fraction of observation-resample pairs omitted), naive_boot, leave-one-out bootstrap loo_boot (evaluated on out-of-bag resamples), boot_632 (0.368 * err + 0.632 * loo_boot), and boot_632plus (with no-information rate gamma = 0.5), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code. With seed 707, simulate 50 rows of 20 noise features and the same outcome. Using 200 bootstrap samples, estimate the error of 1-nearest-neighbor with the naive, leave-one-out, .632, and .632+ bootstraps, and show the out-of-bag share. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -936,11 +911,11 @@ tibble(
 
 ###
 
-Each bootstrap draw includes observation $i$ with probability $1 - (1 - 1/N)^N \approx 1 - e^{-1} = 0.632$, leaving `36.3%` (`oob_share = 0.363`) out-of-bag. Because `1`-NN memorizes every in-bag point (`train_err = 0`), `naive_boot` (`0.193` $\approx 0.368 \times 0.50$) and `boot_632` (`0.337` $= 0.632 \times 0.533$) severely understate the `50%` truth, whereas `boot_632plus` detects maximal relative overfitting ($\hat{R} = 1 \implies \hat{w} = 1$) and matches `loo_boot` (`0.533`).
+The *leave-one-out bootstrap* scores each observation only with the fits whose bootstrap sample left it out, about 36.8% of them. On this pure noise it gives 0.533, close to the truth, while the .632 estimate drops to 0.337.
 
 ### Exercise 5
 
-Contrast that pure-noise behavior with a low-overfitting parametric fit: the winning `3`-predictor model `lpsa ~ lcavol + lweight + svi` on the `67` training patients in `data/prostate.csv`. Set `set.seed(707)`, compute `5`-fold CV (`f5 <- sample(rep(1:5, length.out = 67))`), exact leave-one-out CV, leave-one-out bootstrap (`200` resamples), and `.632` bootstrap alongside `Training MSE` and `Held-Out Test MSE`, and display `estimator` and `mse` rounded to `3` decimal places. Render.
+Replace the code. For the regression of `lpsa` on `lcavol`, `lweight`, and `svi` in the training patients, compare training MSE, 5-fold CV, leave-one-out CV, the leave-one-out and .632 bootstraps, and test MSE. Set the seed to 707 first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -948,7 +923,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-5
 #| echo: false
 learnr2::question(
-  "Contrast that pure-noise behavior with a low-overfitting parametric fit: the winning 3-predictor model lpsa ~ lcavol + lweight + svi on the 67 training patients in data/prostate.csv. Set set.seed(707), compute 5-fold CV (f5 <- sample(rep(1:5, length.out = 67))), exact leave-one-out CV, leave-one-out bootstrap (200 resamples), and .632 bootstrap alongside Training MSE and Held-Out Test MSE, and display estimator and mse rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code. For the regression of lpsa on lcavol, lweight, and svi in the training patients, compare training MSE, 5-fold CV, leave-one-out CV, the leave-one-out and .632 bootstraps, and test MSE. Set the seed to 707 first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -997,17 +972,17 @@ tibble(
 
 ###
 
-With only `4` parameters on `67` patients, `LOO Bootstrap` (`0.625`) is biased slightly upward because each bootstrap draw contains roughly $0.632 \times 67 \approx 42$ unique patients (acting like `2`-fold CV on a sloped learning curve). Pulling `LOO Bootstrap` `36.8%` toward `Training MSE` (`0.521`) yields `.632 Bootstrap` (`0.586`), matching `Leave-One-Out CV` (`0.591`) and `5-Fold CV` (`0.594`).
+The leave-one-out bootstrap, 0.625, runs high because each bootstrap sample holds only about 42 distinct patients. The .632 bootstrap pulls it toward training error and gets 0.586, close to leave-one-out CV.
 
 ### Exercise 6
 
-In your own words, restate why pre-screening features across all observations breaks cross-validation and why the `.632` bootstrap underestimates `1`-nearest-neighbor error on pure noise.
+In your own words, what is the leave-one-out bootstrap?
 
 ```{r}
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-6
 #| echo: false
 learnr2::question(
-  "In your own words, restate why pre-screening features across all observations breaks cross-validation and why the .632 bootstrap underestimates 1-nearest-neighbor error on pure noise.",
+  "In your own words, what is the leave-one-out bootstrap?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -1018,15 +993,15 @@ learnr2::question(
 
 ###
 
-Pre-screening features on the entire dataset lets the validation observations vote for predictors that happen to match their labels by chance, so cross-validation later evaluates features that have already seen the held-out folds and reports near-zero error on pure noise. Meanwhile, `1`-nearest-neighbor always achieves `0` training error, so `.632` bootstrap blends `0.368 * 0 + 0.632 * 0.50` to give roughly `0.316` (`0.337` in our sample), understating the true `50%` error unless `.632+` shifts full weight onto out-of-bag predictions.
+It fits the model to many bootstrap samples and scores each observation only with the fits whose sample left it out. About 36.8% of the samples leave out any one observation.
 
 ###
 
-Notice the bias-variance trade-off in choosing $K$ for $K$-fold cross-validation: `K = N` (leave-one-out) is nearly unbiased for expected error $\text{Err}$ because each fold trains on $N - 1$ rows, whereas `K = 5` or `K = 10` reduces variance across less-overlapping training sets while slightly overestimating error if the learning curve is still steep at $0.8 N$.
+Leave-one-out CV is nearly unbiased because each fit uses all but one row, but its estimate can vary a lot. Five or ten folds give lower variance, at the cost of some upward bias when error is still falling as the training set grows.
 
 ### Exercise 7
 
-Now run the `40`-trial Monte Carlo pure-noise experiment (`set.seed(707)`). In each of `R = 40` trials, simulate `X <- matrix(rnorm(50 * 3000), nrow = 50, ncol = 3000)`, `y <- rep(0:1, each = 25)`, and `folds <- sample(rep(1:5, each = 10))`, and record `5`-fold `1`-NN misclassification error under `"Wrong CV"` (top `100` features screened on all `50` rows) and `"Right CV"` (top `100` features screened inside each `40`-row training fold). Replace the code in that chunk to summarize `mean_err`, `sd_err`, `min_err`, and `max_err` by `method`, rounded to `3` decimal places. Render.
+Set the seed to 707 and repeat the pure-noise experiment 40 times, each with new data and folds. Record the 5-fold CV error with screening before splitting and with screening inside each fold. Summarize each method's errors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1034,7 +1009,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-7
 #| echo: false
 learnr2::question(
-  "Now run the 40-trial Monte Carlo pure-noise experiment (set.seed(707)). In each of R = 40 trials, simulate X <- matrix(rnorm(50 * 3000), nrow = 50, ncol = 3000), y <- rep(0:1, each = 25), and folds <- sample(rep(1:5, each = 10)), and record 5-fold 1-NN misclassification error under \"Wrong CV\" (top 100 features screened on all 50 rows) and \"Right CV\" (top 100 features screened inside each 40-row training fold). Replace the code in that chunk to summarize mean_err, sd_err, min_err, and max_err by method, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Set the seed to 707 and repeat the pure-noise experiment 40 times, each with new data and folds. Record the 5-fold CV error with screening before splitting and with screening inside each fold. Summarize each method's errors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1077,11 +1052,11 @@ map_dfr(1:40, \(trial) {
 
 ###
 
-Across `40` completely signal-free datasets where every classifier has a true `50%` coin-flip error rate, `"Wrong CV"` averages `0.030` (`3.0%` error, never exceeding `0.100`), whereas `"Right CV"` averages `0.512` (`51.2%` error, `sd_err = 0.082`). Screening features before splitting fabricates `97%` accuracy out of white noise!
+On datasets with no signal at all, *wrong CV*, which screens before splitting, averages 3.0% error, while *right CV* averages 51.2%. The wrong way turns pure noise into what looks like an accurate classifier.
 
 ### Exercise 8
 
-Count how extreme those `40` `set.seed(707)` trials get. Replace the code in that chunk to summarize `n_trials`, `wrong_zero_err` (trials where `"Wrong CV"` makes zero mistakes out of `50`), `wrong_le_4pct` (`"Wrong CV"` $\le 0.04$), `wrong_max` (worst `"Wrong CV"` error across all `40` trials), and `right_below_40pct` (`"Right CV"` $< 0.40$). Render.
+Replace the summary with counts across the 40 trials: how often wrong CV makes no errors, how often it is at or below 4%, its worst error, and how often right CV falls below 40%. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1089,7 +1064,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-8
 #| echo: false
 learnr2::question(
-  "Count how extreme those 40 set.seed(707) trials get. Replace the code in that chunk to summarize n_trials, wrong_zero_err (trials where \"Wrong CV\" makes zero mistakes out of 50), wrong_le_4pct (\"Wrong CV\" <= 0.04), wrong_max (worst \"Wrong CV\" error across all 40 trials), and right_below_40pct (\"Right CV\" < 0.40). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the summary with counts across the 40 trials: how often wrong CV makes no errors, how often it is at or below 4%, its worst error, and how often right CV falls below 40%. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1131,11 +1106,11 @@ map_dfr(1:40, \(trial) {
 
 ###
 
-In `11` of the `40` pure-noise trials (`27.5%`), `"Wrong CV"` achieves `0` misclassifications out of `50` samples, and `30` of `40` trials (`75%`) score at or below `4%` error! Even under honest `"Right CV"`, `4` of `40` small-sample trials dip below `40%` (`min = 0.32`) by sampling variability, reminding us to report fold standard errors on small $N$.
+Wrong CV makes no errors at all in 11 of the 40 trials. Even right CV falls below 40% error in 4 trials, a reminder that CV estimates from small samples are noisy.
 
 ### Exercise 9
 
-Make a rough histogram comparing the `40`-trial `5`-fold CV error distributions of `"Wrong CV"` and `"Right CV"` (`set.seed(707)`), filled by method with a vertical dashed reference line at the true `0.50` error rate. Render.
+Replace the code with a rough histogram of the 40 CV errors for each method, with a dashed line at the true error of 50%. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1143,7 +1118,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-9
 #| echo: false
 learnr2::question(
-  "Make a rough histogram comparing the 40-trial 5-fold CV error distributions of \"Wrong CV\" and \"Right CV\" (set.seed(707)), filled by method with a vertical dashed reference line at the true 0.50 error rate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough histogram of the 40 CV errors for each method, with a dashed line at the true error of 50%. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1185,11 +1160,11 @@ map_dfr(1:40, \(trial) {
 
 ###
 
-Not a single trial overlaps between the two distributions: `"Wrong CV"` tops out at `0.10` while `"Right CV"` starts at `0.32` and centers squarely over the `0.50` dashed truth line.
+The two distributions do not overlap. Wrong CV tops out at 0.10, while right CV starts at 0.32 and centers on the dashed line.
 
 ### Exercise 10
 
-Polish that histogram into a publication-ready figure. Label the groups `"Wrong CV (Screen Before Splitting)"` and `"Right CV (Screen Inside Each Fold)"`, use `binwidth = 0.04` with `boundary = 0` and white bar borders, format horizontal ticks as percentages (`scales::label_percent()`), mark the `50%` coin-flip truth with a dashed vertical line, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `3.0%` versus `51.2%` mean error rates, clear axis labels (keeping the trial-count vertical axis), and a simulation source caption. Render.
+Improve the plot. Give the two methods descriptive labels and show the error rates as percentages. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the simulation. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1197,7 +1172,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: feature-screening-leakage-and-bootstrap-error-estimation-10
 #| echo: false
 learnr2::question(
-  "Polish that histogram into a publication-ready figure. Label the groups \"Wrong CV (Screen Before Splitting)\" and \"Right CV (Screen Inside Each Fold)\", use binwidth = 0.04 with boundary = 0 and white bar borders, format horizontal ticks as percentages (scales::label_percent()), mark the 50% coin-flip truth with a dashed vertical line, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 3.0% versus 51.2% mean error rates, clear axis labels (keeping the trial-count vertical axis), and a simulation source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Give the two methods descriptive labels and show the error rates as percentages. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the simulation. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1260,7 +1235,7 @@ map_dfr(1:40, \(trial) {
 
 ###
 
-Section 7.12 adds one final subtlety: even properly nested cross-validation (`Right CV`) estimates the unconditional expected error $\text{Err}$ across training datasets rather than the conditional error $\text{Err}_{\mathcal{T}}$ of your one realized dataset, with which CV estimates often correlate weakly or even slightly negatively!
+Even honest CV estimates the average error over many possible training sets, not the error of the model fit to your one dataset. The chapter shows that CV estimates track that second quantity only weakly.
 
 ### Exercise 11
 
@@ -1281,17 +1256,17 @@ learnr2::question(
 
 ###
 
-The histogram compares `5`-fold cross-validated `1`-nearest-neighbor misclassification rates across `40` simulated pure-noise datasets (`50` observations and `3,000` independent Gaussian features) under two screening workflows. `"Wrong CV (Screen Before Splitting)"` piles `30` of the `40` trials into the `0%` to `4%` bin with a `3.0%` mean error, whereas `"Right CV (Screen Inside Each Fold)"` centers around the vertical dashed `50%` coin-flip benchmark with a `51.2%` mean error spanning `32%` to `68%`.
+The histogram shows CV error across 40 pure-noise datasets for two workflows. Screening before splitting gives a mean error of 3.0%, while screening inside each fold centers near the true 50%, with a mean of 51.2%.
 
 ###
 
-Whenever an analysis pipeline performs supervised feature filtering, target encoding, or hyperparameter tuning, nesting the complete pipeline inside every cross-validation or bootstrap split is essential for honest error assessment.
+Any step that uses the outcome, such as screening features or tuning a model, must be repeated inside every cross-validation or bootstrap split.
 
 ## Summary
 
-This tutorial covered Chapter 7: Model Assessment and Selection from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how optimism penalties, cross-validation, and bootstrap estimators measure generalization error by comparing subset-selection criteria across `97` prostatectomy patients and auditing feature-screening leakage on high-dimensional noise.
+This tutorial covered Chapter 7: Model Assessment and Selection from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You compared training error, $C_p$, BIC, cross-validation, and the bootstrap as estimates of prediction error, and saw how screening on all the data fools cross-validation.
 
-For primary methodological papers behind Chapter 7's core results, read Bradley Efron and Robert Tibshirani's [*Improvements on Cross-Validation: The .632+ Bootstrap Method*](https://doi.org/10.1080/01621459.1997.10474007) in the *Journal of the American Statistical Association* and Christophe Ambroise and Geoffrey McLachlan's [*Selection Bias in Gene Extraction on the Basis of Microarray Gene-Expression Data*](https://doi.org/10.1073/pnas.102102699) in the *Proceedings of the National Academy of Sciences*.
+For more, read Bradley Efron and Robert Tibshirani's [*Improvements on Cross-Validation: The .632+ Bootstrap Method*](https://doi.org/10.1080/01621459.1997.10474007) and Christophe Ambroise and Geoffrey McLachlan's [*Selection Bias in Gene Extraction on the Basis of Microarray Gene-Expression Data*](https://doi.org/10.1073/pnas.102102699).
 
 ### Exercise 1
 
@@ -1315,7 +1290,7 @@ Your answer should look like `https://github.com/your-github-username/model-asse
 
 ###
 
-Your finished Quarto page pairs an `8`-subset clinical model-selection study (`test_mse = 0.401` and `bic_scaled = 0.617` at `d = 3` vs monotonic `train_mse = 0.439` at `d = 8`) with a `40`-trial high-dimensional cross-validation audit (`3.0%` leaked error vs `51.2%` honest error on pure noise).
+Your finished page has two results. Test error is lowest at 3 predictors even as training error keeps falling, and screening before splitting turns pure noise into 3.0% CV error.
 
 ### Exercise 2
 
@@ -1343,7 +1318,7 @@ Your answer should look like `https://your-github-username.github.io/model-asses
 
 ###
 
-Honest model assessment requires either an untouched test vault or resampling that replays every data-dependent modeling choice from scratch inside each split.
+Honest model assessment needs either a test set that nothing has touched or resampling that repeats every modeling choice inside each split.
 
 ## Your Answers
 

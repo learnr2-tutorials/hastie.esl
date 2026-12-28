@@ -33,7 +33,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 14: Unsupervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how K-medoids, classical multidimensional scaling, K-means, hierarchical clustering, principal components, kernel PCA, and independent component analysis uncover latent groups and low-dimensional subspaces across `12` Cold-War nations, `64` human cancer microarrays spanning `6,830` genes, and mixed non-Gaussian signals. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 14: Unsupervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how K-medoids, K-means, and hierarchical clustering find groups in unlabeled data, and how principal components, kernel PCA, and independent component analysis summarize many variables with a few. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -71,7 +71,7 @@ analysis_files
 
 ###
 
-Factoring the joint law as $\Pr(X, Y) = \Pr(Y \mid X)\Pr(X)$ separates supervised learning, which estimates conditional location $\mu(x) = \arg\min_\theta E_{Y \mid X} L(Y, \theta)$ from labeled outcomes, from unsupervised learning, which characterizes the marginal input density $\Pr(X)$ without a teacher signal $Y$. Without an external response variable, cross-validated prediction error is unavailable to referee competing discoveries.
+Supervised learning predicts an outcome from inputs, while *unsupervised learning* describes the inputs alone, with no outcome to predict. Without an outcome, there is no prediction error to judge one answer against another.
 
 ### Exercise 2
 
@@ -103,7 +103,7 @@ library(scales)
 
 ###
 
-**cluster** implements partitioning around medoids and silhouette diagnostics, **fastICA** extracts non-Gaussian independent sources by fixed-point negentropy optimization, and **kernlab** fits nonlinear kernel principal components. Wider R workflows also rely on **[mclust](https://mclust-org.github.io/mclust/)** for model-based Gaussian mixtures and **[irlba](https://cran.r-project.org/package=irlba)** for fast truncated singular value decompositions on massive matrices.
+**cluster** fits K-medoids and silhouettes, **fastICA** fits independent component analysis, and **kernlab** fits kernel principal components. **[mclust](https://mclust-org.github.io/mclust/)** is a common alternative that clusters with Gaussian mixture models.
 
 ### Exercise 3
 
@@ -130,11 +130,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Direct nonparametric density estimation succeeds in one to three dimensions, yet empty space overwhelms kernel windows once $p$ grows large. High-dimensional unsupervised methods therefore settle for structured summaries of $\Pr(X)$, either partitioning high-density modes via clustering or projecting points onto low-dimensional manifolds.
+Estimating a density directly works in one to three dimensions, but with more the data become too sparse. So unsupervised methods summarize the data instead, by grouping points into clusters or projecting them onto a few dimensions.
 
 ## Clustering countries and human cancer microarrays
 
-Combinatorial clustering groups unlabeled observations so within-cluster dissimilarities stay small relative to between-cluster dissimilarities, operating either on a pairwise proximity matrix or on high-dimensional numeric features. This section maps Cold-War political alignments across `12` countries with K-medoids and classical multidimensional scaling before comparing K-means and hierarchical linkage rules across `64` human tumor microarrays.
+Clustering puts similar observations in the same group. This section clusters 12 countries from their political dissimilarities, then 64 cancer cell lines from their gene expression.
 
 ### Exercise 1
 
@@ -161,7 +161,7 @@ countries.csv
 
 ###
 
-Published in Leonard Kaufman and Peter Rousseeuw (`1990`) and reproduced in Table 14.3 of *The Elements of Statistical Learning*, `countries.csv` records average pairwise political dissimilarity ratings judged by political-science students across `12` Cold-War nations spanning Western allies (`USA`, `FRA`, `BEL`, `ISR`), Communist states (`USS`, `CUB`, `CHI`, `YUG`), and developing nations (`BRA`, `ZAI`, `EGY`, `IND`).
+`countries.csv` holds average ratings, by political science students, of how different each pair of 12 countries seemed, from Leonard Kaufman and Peter Rousseeuw (1990). The countries include Western allies, Communist states, and developing nations.
 
 ### Exercise 2
 
@@ -188,11 +188,11 @@ countries.csv  nci.rds
 
 ###
 
-Compiled by Douglas Ross and coauthors (`2000`), `nci.rds` stores a `64`-by-`6,830` cDNA gene-expression matrix (`x`) alongside `64` tissue-origin labels (`label`) from the National Cancer Institute `NCI60` human tumor panel. Clustering uses `x` alone, holding `label` out as an external check on biological coherence.
+`nci.rds` holds the expression of 6,830 genes in 64 cancer cell lines, in `x`, and each line's tumor type, in `label`, from Douglas Ross and coauthors (2000). Clustering uses `x` alone, and `label` serves as a check.
 
 ### Exercise 3
 
-Add a new chunk to `analysis.qmd` that reads `data/countries.csv` without column-type messages, reshapes the `66` unordered country pairs (`country < partner`) sorted by `dissimilarity`, and prints an `8`-row table stacking the `4` closest pairs above the `4` most distant pairs. Render.
+Add a chunk that reads `data/countries.csv`, turns it into one row per pair of countries, and shows the 4 closest pairs and the 4 most distant pairs. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -200,7 +200,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: clustering-countries-and-human-cancer-microarrays-3
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/countries.csv without column-type messages, reshapes the 66 unordered country pairs (country < partner) sorted by dissimilarity, and prints an 8-row table stacking the 4 closest pairs above the 4 most distant pairs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads data/countries.csv, turns it into one row per pair of countries, and shows the 4 closest pairs and the 4 most distant pairs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -221,11 +221,11 @@ bind_rows(slice_head(pairs_df, n = 4), slice_tail(pairs_df, n = 4))
 
 ###
 
-Western allies `BEL` and `FRA` (`2.17`), `FRA` and `USA` (`2.25`), and `BEL` and `USA` (`2.50`) join Soviet allies `CUB` and `USS` (`2.67`) as the tightest pairs, whereas `CUB` and `USA` (`7.33`) and China (`CHI`) and Egypt (`EGY`, `8.17`) sit farthest apart. Because `countries.csv` provides only a `12`-by-`12` proximity matrix $D$ without coordinate measurements $x_{ij}$, K-means centroid averaging is undefined here.
+Belgium and France, at 2.17, are the closest pair, and China and Egypt, at 8.17, the most distant. The file holds only dissimilarities, not measurements, so K-means, which averages measurements, cannot be used.
 
 ### Exercise 4
 
-Replace the code in that chunk to convert `data/countries.csv` into a `dist` object, fit `3`-medoid partitioning (`pam(..., diss = TRUE, k = 3)`) alongside two-dimensional classical multidimensional scaling (`cmdscale(..., k = 2, eig = TRUE)`), and print all `12` rows with `country`, `cluster`, `medoid`, `mds_1` (`2` decimals), `mds_2` (`2` decimals), and `sil_width` (`3` decimals), ordered by `cluster` and descending `sil_width`. Render.
+Replace the code in that chunk with a 3-cluster K-medoids fit and a two-dimensional classical multidimensional scaling of the countries. Show each country's cluster, medoid, two coordinates, and silhouette width, ordered by cluster and silhouette. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -233,7 +233,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: clustering-countries-and-human-cancer-microarrays-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to convert data/countries.csv into a dist object, fit 3-medoid partitioning (pam(..., diss = TRUE, k = 3)) alongside two-dimensional classical multidimensional scaling (cmdscale(..., k = 2, eig = TRUE)), and print all 12 rows with country, cluster, medoid, mds_1 (2 decimals), mds_2 (2 decimals), and sil_width (3 decimals), ordered by cluster and descending sil_width. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a 3-cluster K-medoids fit and a two-dimensional classical multidimensional scaling of the countries. Show each country's cluster, medoid, two coordinates, and silhouette width, ordered by cluster and silhouette. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -268,44 +268,19 @@ tibble(
 
 ###
 
-K-medoids restricts each prototype $i_k^*$ to an actual observation minimizing $\sum_{C(i)=k} d_{i i_k}$, selecting `USA` for the Western bloc (`USA`, `FRA`, `BEL`, `ISR`, plus boundary case `EGY`), `ZAI` for developing nations (`ZAI`, `BRA`, `IND`), and `CUB` for the Communist bloc (`CUB`, `USS`, `YUG`, `CHI`). Notice `EGY` has a near-zero silhouette width (`0.021`) and sits at `mds_2 = 0.78`, halfway between the Western allies (`-2.02` to `-1.44`) and developing nations (`2.84` to `2.99`), which explains why group-average linkage assigns `EGY` to the `BRA`-`ZAI`-`IND` developing group instead.
+K-medoids uses an actual country as each cluster's center: `USA`, `ZAI`, and `CUB`. Egypt's silhouette width is near zero, 0.021, because it sits between the Western and developing groups.
 
 ### Exercise 5
 
-Describe what this 3-medoid and MDS summary table shows.
+Switch to `data/nci.rds`. Replace the code in that chunk with K-means for 1 to 10 clusters, using seed 1401 and 25 random starts, showing the total within-cluster sum of squares, its drop at each step, and its share of the total. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: clustering-countries-and-human-cancer-microarrays-5
 #| echo: false
 learnr2::question(
-  "Describe what this 3-medoid and MDS summary table shows.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The twelve-row table reports the `3`-medoid cluster assignment, representative medoid country, two classical MDS coordinates, and silhouette width for all `12` Cold-War nations. Cluster `1` centers on medoid `USA` (`USA`, `FRA`, `BEL`, `ISR` with silhouettes `0.366` to `0.468`, plus boundary case `EGY` at `0.021`), cluster `2` centers on `ZAI` (`ZAI`, `BRA`, `IND`), and cluster `3` centers on `CUB` (`CUB`, `USS`, `YUG`, `CHI` on negative `mds_1` values from `-3.93` to `-2.59`).
-
-###
-
-Classical metric scaling converts squared dissimilarities into centered inner products and extracts top eigenvectors in **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)**, capturing `58.3%` (`61.7%` of positive-eigenvalue dispersion) in two coordinates while three small negative eigenvalues (`-0.45` to `-7.43`) reveal slight non-Euclidean survey asymmetries.
-
-### Exercise 6
-
-Switch to `data/nci.rds` (`64` cancer cell lines across all `6,830` genes) to evaluate K-means total within-cluster sum of squares across `k = 1` through `10`. Replace the code in that chunk to set `set.seed(1401)`, run `kmeans(nci$x, centers = k, nstart = 25)` (using `nstart = 1` when `k == 1`), and display a `10`-row table with `k`, `tot_withinss` (`0` decimals), `step_drop` (`lag(tot_withinss) - tot_withinss`), and `within_ratio` (`tot_withinss / totss`, `3` decimals). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-6
-#| echo: false
-learnr2::question(
-  "Switch to data/nci.rds (64 cancer cell lines across all 6,830 genes) to evaluate K-means total within-cluster sum of squares across k = 1 through 10. Replace the code in that chunk to set set.seed(1401), run kmeans(nci$x, centers = k, nstart = 25) (using nstart = 1 when k == 1), and display a 10-row table with k, tot_withinss (0 decimals), step_drop (lag(tot_withinss) - tot_withinss), and within_ratio (tot_withinss / totss, 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Switch to data/nci.rds. Replace the code in that chunk with K-means for 1 to 10 clusters, using seed 1401 and 25 random starts, showing the total within-cluster sum of squares, its drop at each step, and its share of the total. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -314,7 +289,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-6-answer
+#| label: clustering-countries-and-human-cancer-microarrays-5-answer
 #| echo: true
 nci <- read_rds("data/nci.rds")
 set.seed(1401)
@@ -332,19 +307,19 @@ map_dfr(1:10, \(k) {
 
 ###
 
-Total within-cluster scatter $W_K = \sum_{k=1}^K \sum_{C(i)=k} \|x_i - \bar{x}_k\|^2$ declines smoothly from `267,862` at `k = 1` (`1.000`) to `215,746` at `k = 3` (`0.805`) and `151,654` at `k = 10` (`0.566`) with no sharp elbow kink. Because adding centroids shrinks $W_K$ even on independent test samples, Tibshirani, Walther, and Hastie (`2001`) introduced the Gap statistic $G(K) = E^*[\log W_K] - \log W_K$ to benchmark $\log W_K$ against uniform reference draws.
+The within-cluster sum of squares falls smoothly from 267,862 with 1 cluster to 151,654 with 10, with no sharp elbow. It always falls as clusters are added, so it cannot choose the number of clusters by itself.
 
-### Exercise 7
+### Exercise 6
 
-Inspect how the `3`-cluster K-means partition (`centers = 3, nstart = 25` with `set.seed(1401)`, matching Table 14.2 of *The Elements of Statistical Learning*) aligns with the `14` trimmed `nci$label` tumor categories. Replace the code in that chunk to print all `14` rows with `tumor`, `cluster_1`, `cluster_2`, and `cluster_3` sorted alphabetically by `tumor`. Render.
+Replace the code in that chunk with a table of how the 3-cluster K-means fit, with seed 1401, splits each of the 14 tumor types across the clusters. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-7
+#| label: clustering-countries-and-human-cancer-microarrays-6
 #| echo: false
 learnr2::question(
-  "Inspect how the 3-cluster K-means partition (centers = 3, nstart = 25 with set.seed(1401)) aligns with the 14 trimmed nci$label tumor categories. Replace the code in that chunk to print all 14 rows with tumor, cluster_1, cluster_2, and cluster_3 sorted alphabetically by tumor. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of how the 3-cluster K-means fit, with seed 1401, splits each of the 14 tumor types across the clusters. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -353,7 +328,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-7-answer
+#| label: clustering-countries-and-human-cancer-microarrays-6-answer
 #| echo: true
 nci <- read_rds("data/nci.rds")
 set.seed(1401)
@@ -372,19 +347,19 @@ tibble(
 
 ###
 
-Coarse `3`-means clustering groups `9/9` `RENAL`, `6/6` `OVARIAN`, and `5/5` `CNS` lines into `cluster_1`, isolates `7/8` `MELANOMA` lines in `cluster_2`, and places `7/7` `COLON` plus `6/6` `LEUKEMIA` and both `K562` leukemia replicates in `cluster_3`, while `BREAST` splits `3-2-2` across all three clusters (the `2` breast lines in `cluster_2` were later confirmed to be metastasized melanomas). Unlike trees, K-means partitions are non-hierarchical: refitting at $K = 4$ can reassign points arbitrarily rather than subdividing the $K = 3$ groups.
+Every renal, ovarian, and CNS line falls in cluster 1, and every colon and leukemia line in cluster 3. Breast lines split across all three clusters.
 
-### Exercise 8
+### Exercise 7
 
-Compare agglomerative hierarchical clustering (`hclust()`) on `dist(nci$x)` across `"complete"`, `"average"`, and `"single"` linkage when cut into `k = 8` clusters (`cutree(..., k = 8)`). Replace the code in that chunk to display a `3`-row table with `linkage`, `cophenetic_r` (`cor(d_nci, cophenetic(hc))`, `3` decimals), `largest_cluster`, `singletons` (count of size-`1` clusters), and `cluster_sizes` (descending cluster counts joined by `"-"`). Render.
+Replace the code in that chunk with hierarchical clustering of the cell lines using complete, average, and single linkage, each cut into 8 clusters. For each, show the cophenetic correlation, the largest cluster, the number of one-line clusters, and the cluster sizes. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-8
+#| label: clustering-countries-and-human-cancer-microarrays-7
 #| echo: false
 learnr2::question(
-  "Compare agglomerative hierarchical clustering (hclust()) on dist(nci$x) across \"complete\", \"average\", and \"single\" linkage when cut into k = 8 clusters (cutree(..., k = 8)). Replace the code in that chunk to display a 3-row table with linkage, cophenetic_r (cor(d_nci, cophenetic(hc)), 3 decimals), largest_cluster, singletons (count of size-1 clusters), and cluster_sizes (descending cluster counts joined by \"-\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with hierarchical clustering of the cell lines using complete, average, and single linkage, each cut into 8 clusters. For each, show the cophenetic correlation, the largest cluster, the number of one-line clusters, and the cluster sizes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -393,7 +368,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-8-answer
+#| label: clustering-countries-and-human-cancer-microarrays-7-answer
 #| echo: true
 nci <- read_rds("data/nci.rds")
 d_nci <- dist(nci$x)
@@ -413,19 +388,19 @@ map_dfr(c("complete", "average", "single"), \(m) {
 
 ###
 
-Single linkage $d_{\text{SL}}(G, H) = \min_{i \in G, i' \in H} d_{ii'}$ exhibits classic *chaining*, merging `54` of `64` tumors into one sprawling chain alongside `5` isolated singletons (`54-3-2-1-1-1-1-1`). Complete linkage $d_{\text{CL}}(G, H) = \max d_{ii'}$ bounds cluster diameters to produce `0` singletons (`21-11-10-9-6-3-2-2`), while group-average linkage $d_{\text{GA}}(G, H) = \frac{1}{N_G N_H}\sum d_{ii'}$ achieves the highest cophenetic correlation (`0.769`) and converges as $N \to \infty$ to the population functional $\iint d(x, x')p_G(x)p_H(x')\,dx\,dx'$.
+Single linkage merges groups by their closest pair of points, so it *chains*, putting 54 of the 64 lines in one cluster. Complete linkage merges by the farthest pair, which keeps clusters compact.
 
-### Exercise 9
+### Exercise 8
 
-Inspect the tissue breakdown inside the `8` `"complete"` linkage clusters (`cutree(hclust(dist(nci$x), method = "complete"), k = 8)`). Replace the code in that chunk to summarize `n_lines`, `top_tumor`, `top_n`, and a `composition` string (`"TUMOR (count)"` ordered from largest to smallest count within each cluster) across clusters `1` through `8`. Render.
+Replace the code in that chunk with the tumor types in each of the 8 complete-linkage clusters, with each cluster's size, its most common type, and its full makeup. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-9
+#| label: clustering-countries-and-human-cancer-microarrays-8
 #| echo: false
 learnr2::question(
-  "Inspect the tissue breakdown inside the 8 \"complete\" linkage clusters (cutree(hclust(dist(nci$x), method = \"complete\"), k = 8)). Replace the code in that chunk to summarize n_lines, top_tumor, top_n, and a composition string (\"TUMOR (count)\" ordered from largest to smallest count within each cluster) across clusters 1 through 8. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the tumor types in each of the 8 complete-linkage clusters, with each cluster's size, its most common type, and its full makeup. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -434,7 +409,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-9-answer
+#| label: clustering-countries-and-human-cancer-microarrays-8-answer
 #| echo: true
 nci <- read_rds("data/nci.rds")
 hc_comp <- hclust(dist(nci$x), method = "complete")
@@ -457,19 +432,19 @@ tibble(
 
 ###
 
-Complete linkage at `k = 8` isolates `MELANOMA` (`7` of `8` in cluster `8`), `COLON` (`7` of `7` plus both `MCF7` lines in cluster `6`), `LEUKEMIA` (`6` of `6` plus both `K562` replicates across clusters `4` and `5`), `RENAL` (`7` of `9` in cluster `2`), and `CNS` (`4` of `5` in cluster `1`). Meanwhile, the `7` `BREAST` lines scatter across four distinct clusters (`1`, `3`, `6`, and `8`), reflecting estrogen-receptor-positive luminal tumors clustering near epithelial `COLON` and basal or misclassified lines clustering with `MELANOMA` and `CNS`.
+Complete linkage keeps most melanoma, colon, leukemia, renal, and CNS lines together. The 7 breast lines scatter across four clusters.
 
-### Exercise 10
+### Exercise 9
 
-Return to `data/countries.csv` in that working chunk to build a rough two-dimensional classical MDS and `3`-medoid cluster configuration plot (matching Figure 14.10 of *The Elements of Statistical Learning*). Compute `pam(..., diss = TRUE, k = 3)` and `cmdscale(..., k = 2)` on the `12`-country dissimilarity matrix, and plot `mds_2` (vertical) against `mds_1` (horizontal) colored by `factor(cluster)` with country code text labels (`vjust = -0.8`). Render.
+Replace the code in that chunk with a plot of the countries on their two multidimensional scaling coordinates, colored by K-medoids cluster and labeled with country codes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-10
+#| label: clustering-countries-and-human-cancer-microarrays-9
 #| echo: false
 learnr2::question(
-  "Return to data/countries.csv in that working chunk to build a rough two-dimensional classical MDS and 3-medoid cluster configuration plot. Compute pam(..., diss = TRUE, k = 3) and cmdscale(..., k = 2) on the 12-country dissimilarity matrix, and plot mds_2 (vertical) against mds_1 (horizontal) colored by factor(cluster) with country code text labels (vjust = -0.8). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a plot of the countries on their two multidimensional scaling coordinates, colored by K-medoids cluster and labeled with country codes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -480,7 +455,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-10-answer
+#| label: clustering-countries-and-human-cancer-microarrays-9-answer
 #| echo: true
 #| fig-alt: "Scatterplot of second MDS coordinate against first MDS coordinate for 12 countries colored by 3-medoid cluster with three-letter country labels. CUB, CHI, USS, and YUG sit on the left below zero on mds_1, ZAI, BRA, and IND sit near the top around mds_2 = 2.9, BEL, FRA, ISR, and USA cluster in the lower right, and EGY sits near the middle at (1.58, 0.78)."
 d_countries <- read_csv("data/countries.csv", show_col_types = FALSE) |>
@@ -504,19 +479,19 @@ tibble(
 
 ###
 
-Unlike self-organizing maps or principal surfaces that preserve only local neighborhoods, multidimensional scaling minimizes global pairwise distance distortion across all $\binom{12}{2} = 66$ pairs simultaneously, making cross-cluster geometry directly interpretable on screen.
+Multidimensional scaling places points so that their distances on the page match the dissimilarities as closely as possible, across all 66 pairs. So distances between clusters, not just within them, can be read from the plot.
 
-### Exercise 11
+### Exercise 10
 
-Polish that `12`-country MDS configuration into a publication-ready graphic. Name the three clusters `"Western Bloc & Egypt (medoid: USA)"`, `"Developing Nations (medoid: ZAI)"`, and `"Communist Bloc (medoid: CUB)"`, distinguish the three medoids (`USA`, `ZAI`, `CUB`) with larger diamond points (`shape = 18`, `size = 4.5`) versus circles (`shape = 16`, `size = 2.8`) for non-medoids, add dashed zero reference lines and expanded axis margins (`expand = expansion(mult = 0.15)`) so no country label clips, apply `theme_minimal()` with the legend on top, and add a declarative title, a takeaway subtitle citing the three blocs and `EGY`'s `0.021` silhouette width midway between `USA` and `ZAI`, human-readable MDS axis titles citing `58.3%` dispersion explained, and a source caption. Render.
+Improve the plot. Name the three clusters, mark the medoids with larger diamonds, add dashed lines at zero, and widen the axes so no label is cut off. Put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-11
+#| label: clustering-countries-and-human-cancer-microarrays-10
 #| echo: false
 learnr2::question(
-  "Polish that 12-country MDS configuration into a publication-ready graphic. Name the three clusters \"Western Bloc & Egypt (medoid: USA)\", \"Developing Nations (medoid: ZAI)\", and \"Communist Bloc (medoid: CUB)\", distinguish the three medoids (USA, ZAI, CUB) with larger diamond points (shape = 18, size = 4.5) versus circles (shape = 16, size = 2.8) for non-medoids, add dashed zero reference lines and expanded axis margins (expand = expansion(mult = 0.15)) so no country label clips, apply theme_minimal() with the legend on top, and add a declarative title, a takeaway subtitle citing the three blocs and EGY's 0.021 silhouette width midway between USA and ZAI, human-readable MDS axis titles citing 58.3% dispersion explained, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Name the three clusters, mark the medoids with larger diamonds, add dashed lines at zero, and widen the axes so no label is cut off. Put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -527,7 +502,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-11-answer
+#| label: clustering-countries-and-human-cancer-microarrays-10-answer
 #| echo: true
 #| fig-alt: "Two-dimensional classical MDS configuration of 12 Cold-War countries colored by 3-medoid PAM cluster with diamond markers on medoids USA, ZAI, and CUB. Communist nations (CUB, CHI, USS, YUG) occupy the left half, Western allies (USA, BEL, FRA, ISR) cluster tightly in the lower right, developing nations (ZAI, BRA, IND) sit at the top, and EGY lies midway between the USA and ZAI blocs with silhouette width 0.021."
 d_countries <- read_csv("data/countries.csv", show_col_types = FALSE) |>
@@ -574,14 +549,14 @@ tibble(
 
 ###
 
-Overlaying hard `pam()` cluster colors onto continuous `cmdscale()` coordinates prevents over-interpreting boundary assignments: `EGY` receives a Western cluster label solely because its `4.50` dissimilarity to medoid `USA` edges out its `5.00` dissimilarity to medoid `ZAI`.
+Egypt lands in the Western cluster only because its dissimilarity to `USA`, 4.50, is a little below its dissimilarity to `ZAI`, 5.00. Cluster colors on a continuous map keep such close calls visible.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-12
+#| label: clustering-countries-and-human-cancer-microarrays-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -595,13 +570,13 @@ learnr2::question(
 
 ###
 
-The two-dimensional classical multidimensional scaling plot maps `12` Cold-War nations from their pairwise political dissimilarity ratings (`58.3%` dispersion explained), colored by `3`-medoid `pam()` clusters with diamond markers at medoids `USA`, `ZAI`, and `CUB`. Communist nations (`CUB`, `CHI`, `USS`, `YUG`) group on the left, Western allies (`USA`, `BEL`, `FRA`, `ISR`) cluster tightly in the lower right, developing nations (`ZAI`, `BRA`, `IND`) sit near the top, and `EGY` (`sil_width = 0.021`) falls midway between the Western and developing groups.
+The plot places the 12 countries by their political dissimilarities, colored by three K-medoids clusters with medoids `USA`, `ZAI`, and `CUB`. Communist countries sit on the left, Western allies in the lower right, developing nations at the top, and Egypt in between.
 
 ###
 
-When dissimilarities are computed as Euclidean distances on centered numeric features $X$, classical multidimensional scaling is algebraically identical to projecting observations onto their leading linear principal components.
+When the dissimilarities are Euclidean distances between measurements, classical multidimensional scaling gives the same picture as the first principal components.
 
-### Exercise 13
+### Exercise 12
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -612,7 +587,7 @@ Add K-medoids, MDS, and tumor clustering analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: clustering-countries-and-human-cancer-microarrays-13
+#| label: clustering-countries-and-human-cancer-microarrays-12
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add K-medoids, MDS, and tumor clustering analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -631,15 +606,15 @@ a1b2c3d Initial setup
 
 ###
 
-Rather than partitioning points into discrete clusters, continuous dimension reduction approximates high-dimensional observations directly with linear subspaces, kernel eigenfunctions, or statistically independent latent sources.
+Clustering puts points into separate groups. Dimension reduction instead summarizes each point with a few continuous coordinates, such as principal components.
 
 ## Principal components, kernel PCA, and independent components
 
-Linear principal components find orthogonal directions of maximal variance via singular value decomposition, kernel PCA lifts that eigenproblem into nonlinear reproducing kernel Hilbert spaces, and Independent Component Analysis (ICA) rotates whitened coordinates to recover non-Gaussian latent sources. This section audits linear and radial-kernel PCA across all `6,830` `NCI60` genes, demonstrates blind source unmixing under `set.seed(1404)`, and maps the `64` cancer cell lines onto `PC1` and `PC2`.
+Principal components are the directions in which the data vary most. This section finds them for the 64 cell lines, tries a kernel version, and uses independent component analysis to separate mixed signals.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that reads `data/nci.rds` into `nci`, fits unscaled principal components `nci_pca <- prcomp(nci$x, scale. = FALSE)`, and uses `tidy(nci_pca, matrix = "eigenvalues")` to print components `1` through `20` with `PC`, `std.dev` (`2` decimals), `percent` (`100 * percent`, `1` decimal), and `cumulative` (`100 * cumulative`, `1` decimal). Render.
+Start a new chunk that reads `data/nci.rds` into `nci`, fits unscaled principal components as `nci_pca`, and shows the standard deviation, percent of variance, and cumulative percent for the first 20 components. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -647,7 +622,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/nci.rds into nci, fits unscaled principal components nci_pca <- prcomp(nci$x, scale. = FALSE), and uses tidy(nci_pca, matrix = \"eigenvalues\") to print components 1 through 20 with PC, std.dev (2 decimals), percent (100 * percent, 1 decimal), and cumulative (100 * cumulative, 1 decimal). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that reads data/nci.rds into nci, fits unscaled principal components as nci_pca, and shows the standard deviation, percent of variance, and cumulative percent for the first 20 components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -671,13 +646,15 @@ tidy(nci_pca, matrix = "eigenvalues") |>
   print(n = 20)
 ```
 
+The rest of this section uses `nci` and `nci_pca`. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-`PC1` explains `14.9%` (`std.dev = 25.19`) and `PC2` explains `8.3%` (`std.dev = 18.80`, `23.2%` combined) of total variance across `6,830` genes, reaching `51.9%` by `PC10` and `68.8%` by `PC20`. Keeping `scale. = FALSE` preserves relative expression amplitude because every column is already measured on a common log-ratio fluorescence scale, avoiding noise inflation from silent housekeeping genes.
+The first component explains 14.9% of the variance and the second 8.3%, together 23.2%. All the genes share one log-ratio scale, so the data need no scaling first.
 
 ### Exercise 2
 
-Keep only `nci <- read_rds("data/nci.rds")` and `nci_pca <- prcomp(nci$x, scale. = FALSE)` in that setup chunk for Topic 2, then start a new working chunk below it that verifies best rank-$q$ reconstruction $\min_{\mu, \{\lambda_i\}, V_q} \sum_{i=1}^N \|x_i - \mu - V_q \lambda_i\|^2$ across `q` in `c(1, 2, 5, 10, 20, 40, 63)` using `nci_pca$x` and `nci_pca$rotation`, displaying `rank_q`, `recon_sse` (`0` decimals), `rel_error` (`3` decimals), and `cum_pve` (`3` decimals). Render.
+Cut that chunk down to the lines that create `nci` and `nci_pca`. Start a new working chunk below it that shows, for 1, 2, 5, 10, 20, 40, and 63 components, the error left after rebuilding the data from them and the cumulative share of variance. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -685,7 +662,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-2
 #| echo: false
 learnr2::question(
-  "Keep only nci <- read_rds(\"data/nci.rds\") and nci_pca <- prcomp(nci$x, scale. = FALSE) in that setup chunk for Topic 2, then start a new working chunk below it that verifies best rank-q reconstruction across q in c(1, 2, 5, 10, 20, 40, 63) using nci_pca$x and nci_pca$rotation, displaying rank_q, recon_sse (0 decimals), rel_error (3 decimals), and cum_pve (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Cut that chunk down to the lines that create nci and nci_pca. Start a new working chunk below it that shows, for 1, 2, 5, 10, 20, 40, and 63 components, the error left after rebuilding the data from them and the cumulative share of variance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -714,11 +691,11 @@ map_dfr(c(1, 2, 5, 10, 20, 40, 63), \(q) {
 
 ###
 
-From the singular value decomposition $X_c = U D V^T$, truncating to the leading $q$ principal components $U_q D_q V_q^T$ leaves residual sum of squares $\sum_{j=q+1}^{\min(N-1, p)} d_j^2$, so `rel_error + cum_pve = 1.000` at every rank (`0.768 + 0.232 = 1` at `q = 2`). At `rank_q = 63` ($N - 1 = 63$), `recon_sse` hits `0` across all `6,830` genes because `64` centered points span at most a `63`-dimensional hyperplane.
+The share left unexplained and the share explained always add to 1. With 63 components the error is 0, because 64 centered points fit exactly in 63 dimensions.
 
 ### Exercise 3
 
-Group the `64` trimmed `nci$label` entries into `9` biological lineages (`"Leukemia / K562"`, `"Breast / MCF7"`, `"Prostate / Unknown"`, `"CNS"`, `"NSCLC"`, plus title-cased `"Colon"`, `"Melanoma"`, `"Ovarian"`, and `"Renal"`) and summarize `n`, `mean_pc1`, `sd_pc1`, `mean_pc2`, and `sd_pc2` (`1` decimal) from `nci_pca$x`, ordered by `mean_pc1`. Render.
+Replace the code in the working chunk with the mean and standard deviation of the first two component scores for 9 tumor lineages, ordered by the mean on the first. Group leukemia with K562, breast with MCF7, and prostate with unknown. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -726,7 +703,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-3
 #| echo: false
 learnr2::question(
-  "Group the 64 trimmed nci$label entries into 9 biological lineages (\"Leukemia / K562\", \"Breast / MCF7\", \"Prostate / Unknown\", \"CNS\", \"NSCLC\", plus title-cased \"Colon\", \"Melanoma\", \"Ovarian\", and \"Renal\") and summarize n, mean_pc1, sd_pc1, mean_pc2, and sd_pc2 (1 decimal) from nci_pca$x, ordered by mean_pc1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in the working chunk with the mean and standard deviation of the first two component scores for 9 tumor lineages, ordered by the mean on the first. Group leukemia with K562, breast with MCF7, and prostate with unknown. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -762,11 +739,11 @@ tibble(
 
 ###
 
-`PC1` contrasts solid `Renal` (`-26.0`) and `CNS` (`-24.0`, `sd_pc1 = 3.2`) lines on the left against `Colon` (`23.6`) and hematopoietic `Leukemia / K562` (`41.4`) lines on the right, while `PC2` isolates `Melanoma` far below zero (`-34.6`). `Breast / MCF7` posts more than double any other group's spread (`sd_pc1 = 30.1`, `sd_pc2 = 25.7`), confirming that its dispersion in K-means and `hclust()` reflects real transcriptional diversity rather than clustering instability.
+The first component runs from renal and CNS lines on the left to leukemia lines on the right, while the second sets melanoma far below zero. Breast lines spread more than twice as widely as any other group.
 
 ### Exercise 4
 
-Compare two-dimensional `"Linear PCA"` (`nci_pca$x[, 1:2]`) against radial basis kernel PCA (`kpca(nci$x, kernel = "rbfdot", kpar = list(sigma = s), features = 2)`) across `s` in `c(5e-5, 1e-4, 5e-4, 1e-3)`. Standardize each `2`-column embedding across the `8` major tumor labels with at least `5` samples (`57` lines: `RENAL`, `NSCLC`, `MELANOMA`, `BREAST`, `COLON`, `LEUKEMIA`, `OVARIAN`, `CNS`) and across the `5` tight lineages (`MELANOMA`, `LEUKEMIA`, `COLON`, `RENAL`, `CNS`), displaying `method`, `between_r2_8` (between-group variance share on the `8` major types, `3` decimals), `sil_8` (mean silhouette on the `8` major types, `3` decimals), and `sil_5` (mean silhouette on the `5` tight types, `3` decimals). Render.
+Replace the code in that chunk with a comparison of two-dimensional linear PCA and radial kernel PCA, with sigma of 5e-5, 1e-4, 5e-4, and 1e-3, on how well each separates the tumor types. Score the 8 types with at least 5 lines and the 5 tightest types. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -774,7 +751,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-4
 #| echo: false
 learnr2::question(
-  "Compare two-dimensional \"Linear PCA\" (nci_pca$x[, 1:2]) against radial basis kernel PCA (kpca(nci$x, kernel = \"rbfdot\", kpar = list(sigma = s), features = 2)) across s in c(5e-5, 1e-4, 5e-4, 1e-3). Standardize each 2-column embedding across the 8 major tumor labels with at least 5 samples (57 lines: RENAL, NSCLC, MELANOMA, BREAST, COLON, LEUKEMIA, OVARIAN, CNS) and across the 5 tight lineages (MELANOMA, LEUKEMIA, COLON, RENAL, CNS), displaying method, between_r2_8 (between-group variance share on the 8 major types, 3 decimals), sil_8 (mean silhouette on the 8 major types, 3 decimals), and sil_5 (mean silhouette on the 5 tight types, 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a comparison of two-dimensional linear PCA and radial kernel PCA, with sigma of 5e-5, 1e-4, 5e-4, and 1e-3, on how well each separates the tumor types. Score the 8 types with at least 5 lines and the 5 tightest types. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -815,17 +792,17 @@ bind_rows(
 
 ###
 
-Kernel PCA extracts top eigenvectors of the double-centered `64`-by-`64` Gram matrix $\tilde{K} = (I - M)K(I - M)$ with $K(x_i, x_{i'}) = \exp(-\sigma \|x_i - x_{i'}\|^2)$. Gentle nonlinearity at `sigma = 1e-04` nudges lineage separation slightly above `"Linear PCA"` (`between_r2_8` rising from `0.694` to `0.708`, `sil_5` from `0.440` to `0.462`), whereas a tenfold narrower bandwidth (`sigma = 1e-03`) drives off-diagonal similarities toward zero, collapsing `between_r2_8` to `0.165` and flipping `sil_5` negative (`-0.123`).
+Kernel PCA finds the principal components of a similarity matrix between cell lines. A mild kernel, sigma of 1e-04, separates the tumor types slightly better than linear PCA, but at 1e-03 every similarity is near zero and the separation collapses.
 
 ### Exercise 5
 
-In your own words, restate what the recent outputs and knowledge drops showed about linear PCA and radial kernel PCA on the `NCI60` microarrays.
+In your own words, how did kernel PCA compare with linear PCA on the microarrays?
 
 ```{r}
 #| label: principal-components-kernel-pca-and-independent-components-5
 #| echo: false
 learnr2::question(
-  "In your own words, restate what the recent outputs and knowledge drops showed about linear PCA and radial kernel PCA on the NCI60 microarrays.",
+  "In your own words, how did kernel PCA compare with linear PCA on the microarrays?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -836,15 +813,15 @@ learnr2::question(
 
 ###
 
-Unscaled linear PCA compresses the `6,830` `NCI60` genes so `PC1` (`14.9%`) and `PC2` (`8.3%`) explain `23.2%` of total variance, `20` components explain `68.8%`, and `63` components reconstruct all `64` tumors with zero error. Radial kernel PCA at `sigma = 1e-04` slightly improves two-dimensional tumor separation over linear PCA (`between_r2_8 = 0.708` vs `0.694`, `sil_5 = 0.462` vs `0.440`), but setting `sigma = 1e-03` makes the kernel too local and collapses separation to `0.165`.
+A mild radial kernel separated the tumor types slightly better than linear PCA. A narrower kernel made the similarities between cell lines nearly zero, and the separation collapsed.
 
 ###
 
-Notice why variance maximization alone cannot recover underlying physical generators: both linear PCA and kernel PCA enforce second-moment *uncorrelatedness*, yet infinitely many orthogonal rotations share the exact same identity covariance matrix after whitening.
+Linear and kernel principal components only make their components uncorrelated. Any rotation of standardized, uncorrelated components is still uncorrelated, so variance alone cannot pick out the true sources behind the data.
 
 ### Exercise 6
 
-Set up the cocktail-party blind source separation experiment from Section 14.7.2 in that working chunk. Set `set.seed(1404)`, generate `600` evenly spaced time points from `0` to `6 * pi` with two unit-variance non-Gaussian sources — `sine = as.numeric(scale(sin(2 * t_grid)))` and `uniform = as.numeric(scale(runif(600, -1, 1)))` — mix them into two microphones `X_mix = S_true %*% t(A_mix)` using `A_mix = matrix(c(1.00, 0.85, 0.75, 1.15), nrow = 2, byrow = TRUE)`, and display a `4`-row table for `"sine"`, `"uniform"`, `"mic_1"`, and `"mic_2"` reporting `pair_cor` (correlation between the two sources vs between the two microphones, `3` decimals) and fourth-moment `excess_kurtosis` ($\frac{1}{N}\sum z_i^4 - 3$, `3` decimals). Render.
+Replace the code in that chunk with the chapter's cocktail-party setup, using seed 1404: two standardized sources over 600 time points from 0 to 6π, a sine wave `sin(2t)` and uniform noise, mixed into two microphones by the matrix with rows (1.00, 0.85) and (0.75, 1.15). Show each pair's correlation and each signal's excess kurtosis. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -852,7 +829,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-6
 #| echo: false
 learnr2::question(
-  "Set up the cocktail-party blind source separation experiment from Section 14.7.2 in that working chunk. Set set.seed(1404), generate 600 evenly spaced time points from 0 to 6 * pi with two unit-variance non-Gaussian sources, sine = as.numeric(scale(sin(2 * t_grid))) and uniform = as.numeric(scale(runif(600, -1, 1))), mix them into two microphones X_mix = S_true %*% t(A_mix) using A_mix = matrix(c(1.00, 0.85, 0.75, 1.15), nrow = 2, byrow = TRUE), and display a 4-row table for \"sine\", \"uniform\", \"mic_1\", and \"mic_2\" reporting pair_cor (correlation between the two sources vs between the two microphones, 3 decimals) and fourth-moment excess_kurtosis (mean(scale(z)^4) - 3, 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the chapter's cocktail-party setup, using seed 1404: two standardized sources over 600 time points from 0 to 6π, a sine wave sin(2t) and uniform noise, mixed into two microphones by the matrix with rows (1.00, 0.85) and (0.75, 1.15). Show each pair's correlation and each signal's excess kurtosis. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -891,11 +868,11 @@ tibble(
 
 ###
 
-Both latent sources are uncorrelated (`pair_cor = -0.003`) and strongly sub-Gaussian (`excess_kurtosis = -1.500` for `sine` and `-1.280` for `uniform`, compared with `0` for a Gaussian bell curve). Linear mixing couples the two microphones tightly (`pair_cor = 0.958`) and pulls both observed channels closer to Gaussianity (`excess_kurtosis = -0.784` and `-0.818`) via the Central Limit Theorem, which is why unmixing recovers sources by *maximizing* non-Gaussianity!
+The two sources are uncorrelated, and both have negative excess kurtosis, unlike a Gaussian's 0. Mixing makes the microphones highly correlated, at 0.958, and closer to Gaussian, so unmixing seeks the least Gaussian directions.
 
 ### Exercise 7
 
-Unmix `X_mix` from that `set.seed(1404)` cocktail-party simulation using both whitened linear PCA (`scale(prcomp(X_mix, scale. = FALSE)$x)`) and FastICA (`set.seed(1404)`, `scale(fastICA(X_mix, n.comp = 2)$S)`). Replace the code in that chunk to display a `4`-row comparison table with `method` (`"PCA (prcomp)"` vs `"FastICA (fastICA)"`), `component` (`"PC1"`, `"PC2"`, `"IC1"`, `"IC2"`), `abs_cor_sine`, `abs_cor_uniform`, and `between_comp_cor`, rounded to `3` decimals. Render.
+Replace the code in that chunk so that it unmixes the microphones two ways, with whitened principal components and with FastICA, using seed 1404. Show how strongly each component correlates with each source and with the other component. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -903,7 +880,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-7
 #| echo: false
 learnr2::question(
-  "Unmix X_mix from that set.seed(1404) cocktail-party simulation using both whitened linear PCA (scale(prcomp(X_mix, scale. = FALSE)$x)) and FastICA (set.seed(1404), scale(fastICA(X_mix, n.comp = 2)$S)). Replace the code in that chunk to display a 4-row comparison table with method (\"PCA (prcomp)\" vs \"FastICA (fastICA)\"), component (\"PC1\", \"PC2\", \"IC1\", \"IC2\"), abs_cor_sine, abs_cor_uniform, and between_comp_cor, rounded to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it unmixes the microphones two ways, with whitened principal components and with FastICA, using seed 1404. Show how strongly each component correlates with each source and with the other component. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -947,11 +924,11 @@ bind_rows(
 
 ###
 
-Both PCA and **fastICA** yield strictly uncorrelated components (`between_comp_cor = 0`), yet `"PCA (prcomp)"` leaves both sources scrambled (`0.655` and `0.756` with `sine`, `0.754` and `0.657` with `uniform`) because $X = A S = (A R^T)(R S)$ leaves $\text{Cov}(R S) = I$ unchanged under any orthogonal rotation $R$. Minimizing mutual information $I(Y) = \sum_{j=1}^p H(Y_j) - H(X)$ via contrast negentropy $J(Y_j) \approx [E G(Y_j) - E G(Z_j)]^2$ (`log cosh`) locks `"FastICA (fastICA)"` directly onto `uniform` (`1.000` on `IC1`, `0.006` leakage) and `sine` (`1.000` on `IC2`, `0.009` leakage)!
+Both methods give uncorrelated components, but the principal components still mix the two sources. FastICA recovers them almost exactly, because it seeks independent, non-Gaussian components rather than only uncorrelated ones.
 
 ### Exercise 8
 
-Verify why ICA requires *non-Gaussian* sources by running `25` Monte Carlo trials (`set.seed(1404)`) comparing `"Non-Gaussian (sine + uniform)"` against `"Gaussian (normal + normal)"` (`rnorm(600)` pairs) mixed with the same `A_mix`. Replace the code in that chunk to summarize mean `pca_best`, `pca_leak`, `ica_best`, and `ica_leak` (`3` decimals) across the `25` replications, where `best` is the weaker of the two matched source correlations and `leak` is the larger off-source correlation. Render.
+Replace the code in that chunk with 25 trials, using seed 1404, that compare principal components and FastICA at unmixing two kinds of sources, a sine and uniform noise or two Gaussian draws, mixed by the same matrix. Report how well each method recovers the sources and how much they leak. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -959,7 +936,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-8
 #| echo: false
 learnr2::question(
-  "Verify why ICA requires non-Gaussian sources by running 25 Monte Carlo trials (set.seed(1404)) comparing \"Non-Gaussian (sine + uniform)\" against \"Gaussian (normal + normal)\" (rnorm(600) pairs) mixed with the same A_mix. Replace the code in that chunk to summarize mean pca_best, pca_leak, ica_best, and ica_leak (3 decimals) across the 25 replications, where best is the weaker of the two matched source correlations and leak is the larger off-source correlation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with 25 trials, using seed 1404, that compare principal components and FastICA at unmixing two kinds of sources, a sine and uniform noise or two Gaussian draws, mixed by the same matrix. Report how well each method recovers the sources and how much they leak. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -994,11 +971,11 @@ map_dfr(1:25, \(rep_id) {
 
 ###
 
-Across `25` replications, FastICA recovers non-Gaussian sources with `ica_best = 0.999` and `ica_leak = 0.032` (versus `pca_leak = 0.669`), whereas under Gaussian sources `ica_leak` jumps thirteenfold to `0.428` (`ica_best = 0.877`). Because the standard multivariate normal density $\phi(s) = (2\pi)^{-p/2}\exp(-\|s\|^2/2)$ depends only on $\|s\|^2$, every orthogonal rotation has zero negentropy and Gaussian latent factors remain fundamentally unidentifiable beyond subspace span.
+With non-Gaussian sources, FastICA leaks only 0.032 between sources, but with Gaussian sources the leak rises to 0.428. A Gaussian looks the same under every rotation, so Gaussian sources cannot be separated.
 
 ### Exercise 9
 
-Return to `nci_pca` on the `64` `NCI60` cancer cell lines and inspect the `4` genes with the largest absolute loadings `|rotation|` on `"PC1"` and on `"PC2"`, displaying an `8`-row table with `component`, `gene`, `loading` (`4` decimals), and `gene_sd` across the `64` tumors (`2` decimals). Render.
+Replace the code in that chunk with the 4 genes that have the largest absolute loadings on each of the first two components, with each gene's standard deviation across the 64 cell lines. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1006,7 +983,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: principal-components-kernel-pca-and-independent-components-9
 #| echo: false
 learnr2::question(
-  "Return to nci_pca on the 64 NCI60 cancer cell lines and inspect the 4 genes with the largest absolute loadings |rotation| on \"PC1\" and on \"PC2\", displaying an 8-row table with component, gene, loading (4 decimals), and gene_sd across the 64 tumors (2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the 4 genes that have the largest absolute loadings on each of the first two components, with each gene's standard deviation across the 64 cell lines. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1033,11 +1010,11 @@ map_dfr(c("PC1", "PC2"), \(comp) {
 
 ###
 
-Even the strongest loadings on `PC1` (`g5937` at `-0.0750`, `g5942` at `-0.0717`) and `PC2` (`g256` at `0.0885`, `g286` at `0.0847`) stay below `0.09` because unit-norm eigenvectors $\sum_{j=1}^{6830} v_{jk}^2 = 1$ spread non-zero weights densely across thousands of genes. Imposing an $L_1$ lasso constraint $\sum_{j=1}^p |v_j| \le t$ in *sparse principal components* (implemented in **[PMA](https://cran.r-project.org/package=PMA)** and **[elasticnet](https://cran.r-project.org/package=elasticnet)**) zeroes out noisy genes to isolate compact biomarker panels.
+The largest loadings stay below 0.09, because each component spreads its weight over thousands of genes. *Sparse principal components*, in packages such as **[PMA](https://cran.r-project.org/package=PMA)** and **[elasticnet](https://cran.r-project.org/package=elasticnet)**, set most loadings to zero to pick out a few genes.
 
 ### Exercise 10
 
-Make a rough scatterplot of `PC2` (vertical) against `PC1` (horizontal) from `nci_pca$x` across all `64` `NCI60` cancer cell lines, colored by the `9` clean tumor lineages (`"Leukemia / K562"`, `"Colon"`, `"Melanoma"`, `"Renal"`, `"CNS"`, `"NSCLC"`, `"Ovarian"`, `"Breast / MCF7"`, and `"Prostate / Unknown"`). Render.
+Replace the code in that chunk with a scatterplot of the 64 cell lines on the first two principal components, colored by the 9 lineages. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1045,7 +1022,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: principal-components-kernel-pca-and-independent-components-10
 #| echo: false
 learnr2::question(
-  "Make a rough scatterplot of PC2 (vertical) against PC1 (horizontal) from nci_pca$x across all 64 NCI60 cancer cell lines, colored by the 9 clean tumor lineages (\"Leukemia / K562\", \"Colon\", \"Melanoma\", \"Renal\", \"CNS\", \"NSCLC\", \"Ovarian\", \"Breast / MCF7\", and \"Prostate / Unknown\"). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a scatterplot of the 64 cell lines on the first two principal components, colored by the 9 lineages. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1077,11 +1054,11 @@ tibble(
 
 ###
 
-Projecting `6,830` dimensions onto two orthogonal linear combinations immediately reveals why both K-means and complete-linkage `hclust()` recovered tissue origin on `MELANOMA`, `LEUKEMIA`, `COLON`, `RENAL`, and `CNS` while splitting `BREAST` apart.
+Two components are enough to separate the melanoma, leukemia, colon, renal, and CNS lines. The breast lines spread widely, as they did in the clusters.
 
 ### Exercise 11
 
-Polish that `NCI60` principal component projection into a publication-ready graphic. Add dashed zero reference lines, place bold centroid labels at the five well-separated tissue groups (`"Leukemia / K562"`, `"Colon"`, `"Melanoma"`, `"Renal"`, and `"CNS"`), state variance shares in the axis titles (`"First Principal Component, PC1 (14.9% of variance)"` and `"Second Principal Component, PC2 (8.3% of variance)"`), apply `theme_minimal()` with the legend on top, and add a declarative title, a takeaway subtitle citing the `23.2%` two-component variance share and wide `Breast / MCF7` dispersion, and a source caption citing Ross et al. (`2000`). Render.
+Improve the plot. Add dashed lines at zero, label the centers of the five well-separated lineages, give each axis its share of variance, and put the legend on top. Add a title, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1089,7 +1066,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: principal-components-kernel-pca-and-independent-components-11
 #| echo: false
 learnr2::question(
-  "Polish that NCI60 principal component projection into a publication-ready graphic. Add dashed zero reference lines, place bold centroid labels at the five well-separated tissue groups (\"Leukemia / K562\", \"Colon\", \"Melanoma\", \"Renal\", and \"CNS\"), state variance shares in the axis titles (\"First Principal Component, PC1 (14.9% of variance)\" and \"Second Principal Component, PC2 (8.3% of variance)\"), apply theme_minimal() with the legend on top, and add a declarative title, a takeaway subtitle citing the 23.2% two-component variance share and wide Breast / MCF7 dispersion, and a source caption citing Ross et al. (2000). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add dashed lines at zero, label the centers of the five well-separated lineages, give each axis its share of variance, and put the legend on top. Add a title, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1146,7 +1123,7 @@ ggplot(pc_df, aes(x = PC1, y = PC2, color = lineage)) +
 
 ###
 
-Two linear gene-expression axes (`23.2%` of total variance across `6,830` genes) recover major embryological cell-of-origin programs — blood (`Leukemia / K562`), neural-crest pigment (`Melanoma`), intestinal epithelium (`Colon`), and renal/glial tissue (`Renal`, `CNS`) — purely from unlabeled variance geometry.
+These two axes explain only 23.2% of the variance, yet they recover the tissue each cell line came from without using the labels. Blood, pigment cells, intestine, and kidney or brain each find their own region.
 
 ### Exercise 12
 
@@ -1167,17 +1144,17 @@ learnr2::question(
 
 ###
 
-The scatterplot projects `64` `NCI60` cancer cell lines measured across `6,830` genes onto their first two unscaled principal components, `PC1` (`14.9%` of variance) and `PC2` (`8.3%` of variance, `23.2%` combined), colored by nine tumor lineages. `Leukemia / K562` clusters on the far right (`mean PC1 = 41.4`), `Colon` clusters in the upper right, `Melanoma` separates sharply downward (`mean PC2 = -34.6`), `Renal` and `CNS` anchor the left side, and `Breast / MCF7` scatters across three quadrants.
+The plot places the 64 cell lines on their first two principal components, which explain 23.2% of the variance. Leukemia lines sit far right, colon upper right, melanoma far below, renal and CNS on the left, and breast lines scatter widely.
 
 ###
 
-Because unsupervised learning lacks a single objective prediction loss $L(Y, \hat{Y})$, pairing discrete clustering (`pam()`, `kmeans()`, complete and group-average `hclust()`) with continuous projections (`cmdscale()`, `prcomp()`, `kpca()`, `fastICA()`) lets analysts separate durable structure in $\Pr(X)$ from algorithmic artifacts like single-linkage chaining or kernel bandwidth collapse.
+Unsupervised learning has no prediction error to settle disputes. Comparing clusterings with projections, as this tutorial did, helps separate real structure from the quirks of one method, such as single-linkage chaining.
 
 ## Summary
 
-This tutorial covered Chapter 14: Unsupervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how K-medoids, classical multidimensional scaling, K-means, hierarchical clustering, principal components, kernel PCA, and independent component analysis uncover latent groups and low-dimensional subspaces across `12` Cold-War nations, `64` human cancer microarrays spanning `6,830` genes, and mixed non-Gaussian signals.
+This tutorial covered Chapter 14: Unsupervised Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You clustered 12 countries and 64 cancer cell lines, mapped them with multidimensional scaling and principal components, and separated mixed signals with independent component analysis.
 
-For primary sources behind the data and methods developed in this chapter, consult Douglas Ross and coauthors' genomic study [*Systematic Variation in Gene Expression Patterns in Human Cancer Cell Lines*](https://doi.org/10.1038/73432) in *Nature Genetics* and Aapo Hyvärinen and Erkki Oja's foundational survey [*Independent Component Analysis: Algorithms and Applications*](https://doi.org/10.1016/S0893-6080(00)00026-5) in *Neural Networks*.
+Douglas Ross and coauthors published the cell line data in [*Systematic Variation in Gene Expression Patterns in Human Cancer Cell Lines*](https://doi.org/10.1038/73432), and Aapo Hyvärinen and Erkki Oja surveyed the method in [*Independent Component Analysis: Algorithms and Applications*](https://doi.org/10.1016/S0893-6080(00)00026-5).
 
 ### Exercise 1
 
@@ -1201,7 +1178,7 @@ Your answer should look like `https://github.com/your-github-username/unsupervis
 
 ###
 
-Your finished Quarto page pairs a `12`-country Cold-War MDS and `3`-medoid map (`58.3%` dispersion explained, highlighting `EGY`'s `0.021` boundary silhouette) with a `64`-tumor, `6,830`-gene `NCI60` principal component projection (`23.2%` variance across `PC1` and `PC2`).
+Your page pairs a map of 12 countries in three political blocs with a map of 64 cell lines on two principal components that explain 23.2% of their variance.
 
 ### Exercise 2
 
@@ -1229,7 +1206,7 @@ Your answer should look like `https://your-github-username.github.io/unsupervise
 
 ###
 
-Whether grouping observations by proximity (`pam()`, `kmeans()`, `hclust()`) or extracting orthogonal and non-Gaussian coordinates (`prcomp()`, `kpca()`, `fastICA()`), unsupervised success hinges on matching the dissimilarity metric and geometric constraint to the scientific structure of $\Pr(X)$.
+Clustering and dimension reduction each depend on choices, such as the dissimilarity, the linkage, or the kernel. Results that hold up across several of these choices deserve the most trust.
 
 ## Your Answers
 

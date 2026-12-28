@@ -43,7 +43,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 12: Support Vector Machines and Flexible Discriminants from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how soft-margin support vector classifiers, polynomial and radial basis kernels, flexible spline discriminants, and Gaussian subclass mixtures construct nonlinear decision boundaries across a two-class Gaussian mixture, a noisy ten-dimensional shell simulation, and Breiman's `21`-coordinate waveform signals. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 12: Support Vector Machines and Flexible Discriminants from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how support vector machines use a soft margin and kernels to draw curved boundaries, and how flexible and mixture discriminant analysis extend linear discriminant analysis. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -81,11 +81,11 @@ analysis_files
 
 ###
 
-When two classes $y_i \in \{-1, +1\}$ are linearly separable, an optimal separating hyperplane $\{x : x^\top \beta + \beta_0 = 0\}$ maximizes the symmetric margin half-width $M = 1 / \|\beta\|$. When classes overlap, *soft-margin* support vector classifiers introduce nonnegative slack proportions $\xi_i \ge 0$ satisfying $y_i(x_i^\top \beta + \beta_0) \ge 1 - \xi_i$ under a bounded total violation budget $\sum_{i=1}^N \xi_i \le \text{constant}$.
+When two classes can be split by a line, the best line leaves the widest possible gap, or *margin*, on each side. When they overlap, a *soft margin* lets some points fall inside the gap or beyond it, within a set budget.
 
 ### Exercise 2
 
-Add a chunk to `analysis.qmd` that loads **[MASS](https://cran.r-project.org/package=MASS)**, **[tidyverse](https://www.tidyverse.org/)**, **[e1071](https://cran.r-project.org/package=e1071)**, **[earth](https://cran.r-project.org/package=earth)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)** in that exact order, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+Add a chunk to `analysis.qmd` that loads **[MASS](https://cran.r-project.org/package=MASS)**, **[tidyverse](https://www.tidyverse.org/)**, **[e1071](https://cran.r-project.org/package=e1071)**, **[earth](https://cran.r-project.org/package=earth)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, in that order, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -93,7 +93,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: introduction-2
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads MASS, tidyverse, e1071, earth, broom, and scales in that exact order, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that loads MASS, tidyverse, e1071, earth, broom, and scales, in that order, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -113,7 +113,7 @@ library(scales)
 
 ###
 
-Loading **MASS** before **tidyverse** ensures that **[dplyr](https://dplyr.tidyverse.org/)** retains `select()` and **[ggplot2](https://ggplot2.tidyverse.org/)** retains `margin()`. Across R's classification ecosystem, **e1071** and **[kernlab](https://cran.r-project.org/package=kernlab)** solve dual quadratic programs for kernel machines, while **earth** and **[mda](https://cran.r-project.org/package=mda)** build adaptive basis and mixture extensions of Fisher's discriminant analysis.
+Loading **MASS** first keeps its `select()` from hiding the **[dplyr](https://dplyr.tidyverse.org/)** version that our code uses. **e1071** and **[kernlab](https://cran.r-project.org/package=kernlab)** both fit support vector machines in R.
 
 ### Exercise 3
 
@@ -140,11 +140,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Chapter 12 develops two parallel ways to bend linear classifiers into curved boundaries: mapping inputs implicitly through positive-definite kernels $K(x, x') = \langle h(x), h(x') \rangle$ under piecewise-linear hinge loss, and generalizing Fisher's linear discriminant analysis through spline basis scoring or multi-centroid Gaussian mixtures.
+The chapter bends linear classifiers into curved boundaries in two ways. Support vector machines use *kernels*, which compare points as if their inputs had been expanded, while flexible discriminants expand the inputs directly, with splines or mixtures.
 
 ## Support vector margins and kernels on the mixture benchmark
 
-Chapter 2's canonical two-dimensional mixture benchmark pairs `200` overlapping training points (`mixture_train.csv`) with a `6,831`-point oracle density lattice (`mixture_grid.csv`) whose irreducible Bayes error rate is `0.210`. This section traces how cost $C$ and kernel geometry control support-vector counts, margin width, hinge loss, and vulnerability to uninformative noise dimensions.
+This section returns to the two-class mixture from Chapter 2, whose Bayes error is 0.210. It shows how the cost and the kernel shape a support vector machine's boundary.
 
 ### Exercise 1
 
@@ -171,7 +171,7 @@ mixture_train.csv
 
 ###
 
-Each of the two classes (`100` rows with `y == 0` and `100` rows with `y == 1`) was drawn from ten Gaussian subclass centers in $\mathbb{R}^2$. Because the subclass clouds interpenetrate near the center of the plane, no hyperplane can achieve zero training error without positive slack variables $\xi_i > 0$.
+Each class's 100 points come from ten Gaussian clusters, and the two classes overlap near the center of the plane. No line can separate them, so a soft margin is needed.
 
 ### Exercise 2
 
@@ -198,11 +198,11 @@ mixture_grid.csv  mixture_train.csv
 
 ###
 
-Every row of `mixture_grid.csv` records exact generating Class `1` posterior probability `prob` and marginal input density `marginal` across a `69`-by-`99` coordinate grid. Weighting pointwise error $I(\hat{y}(x) = 1)(1 - \text{prob}) + I(\hat{y}(x) = 0)\text{prob}$ by `marginal` measures exact population test error without Monte Carlo noise.
+For each grid point, `prob` gives the true chance of class 1 and `marginal` gives the density of points. Weighting each point's error by `marginal` gives the exact test error, with no sampling noise.
 
 ### Exercise 3
 
-Add a new chunk to `analysis.qmd` that reads `data/mixture_train.csv` and `data/mixture_grid.csv` without column-type messages and returns a one-row summary with `n_train`, `class0_n`, `class1_n`, `n_grid`, and `bayes_error` (`sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)`, rounded to `3` decimal places). Render.
+Add a chunk that reads both files and summarizes them in one row: the number of training points, the count in each class, the number of grid points, and the Bayes error rate. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -210,7 +210,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-3
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/mixture_train.csv and data/mixture_grid.csv without column-type messages and returns a one-row summary with n_train, class0_n, class1_n, n_grid, and bayes_error (sum(marginal * pmin(prob, 1 - prob)) / sum(marginal), rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads both files and summarizes them in one row: the number of training points, the count in each class, the number of grid points, and the Bayes error rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -235,11 +235,11 @@ tibble(
 
 ###
 
-No classifier on `(x1, x2)` can beat the `0.210` Bayes error rate across the `6,831`-point lattice. On overlapping classes, the primal support vector objective minimizes $\frac{1}{2}\|\beta\|^2 + C \sum_{i=1}^N \xi_i$, where cost $C$ penalizes points falling on the wrong side of their margin boundary.
+No classifier that uses `x1` and `x2` can beat the 0.210 Bayes error. A support vector classifier trades a wide margin against a penalty, set by the cost, for each point that crosses its margin.
 
 ### Exercise 4
 
-Fit unscaled linear support vector classifiers (`kernel = "linear", scale = FALSE`) on `data/mixture_train.csv` across `cost` in `c(0.01, 0.1, 1, 10, 100)`. Replace the code in that chunk to return a `5`-row table with `cost`, `n_sv` (total support vectors), `sv_share` (`n_sv / 200`), `margin_half_width` ($1 / \|\hat{\beta}\|$ computed from primal weights `t(coefs) %*% SV`), `train_error`, and `marginal`-weighted grid `test_error`, rounded to `3` decimal places. Render.
+Replace the code in that chunk with linear support vector classifiers on the unscaled inputs, with costs of 0.01, 0.1, 1, 10, and 100. For each, report the number and share of support vectors, the margin's half-width, and the training and grid test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -247,7 +247,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-4
 #| echo: false
 learnr2::question(
-  "Fit unscaled linear support vector classifiers (kernel = \"linear\", scale = FALSE) on data/mixture_train.csv across cost in c(0.01, 0.1, 1, 10, 100). Replace the code in that chunk to return a 5-row table with cost, n_sv (total support vectors), sv_share (n_sv / 200), margin_half_width (1 / ||beta_hat|| computed from primal weights t(coefs) %*% SV), train_error, and marginal-weighted grid test_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with linear support vector classifiers on the unscaled inputs, with costs of 0.01, 0.1, 1, 10, and 100. For each, report the number and share of support vectors, the margin's half-width, and the training and grid test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -279,11 +279,11 @@ map_dfr(c(0.01, 0.1, 1, 10, 100), \(C_val) {
 
 ###
 
-Raising `cost` from `0.01` to `100` narrows `margin_half_width` from `1.810` to `0.818` and trims `sv_share` from `0.840` (`168` support vectors) to `0.620` (`124` support vectors), yet `test_error` barely budges (`0.300` to `0.288`) because any straight line has high structural bias on this multimodal mixture. Although `sv_share` bounds leave-one-out cross-validation error from above (dropping any non-support point leaves $\hat{\beta}$ unchanged), bounds of `62%` to `84%` are far too loose to tune $C$.
+Raising the cost from 0.01 to 100 narrows the margin and cuts the support vectors from 168 to 124, but test error barely moves. Any straight line is too rigid for this mixture.
 
 ### Exercise 5
 
-Compare `"linear"`, degree-4 `"polynomial"` (`degree = 4, coef0 = 1`), and `"radial"` (`gamma = 1`) support vector machines with standardized inputs (default `scale = TRUE`) across `cost` in `c(0.01, 0.1, 1, 10, 100)`. Replace the code in that chunk to return a `15`-row table with `kernel`, `cost`, `n_sv`, `train_error`, and `marginal`-weighted `test_error`, rounded to `3` decimal places. Render.
+Replace the code in that chunk with a comparison of linear, degree-4 polynomial, and radial kernels, with gamma of 1, on standardized inputs, at the same five costs. Report the number of support vectors and the training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -291,7 +291,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-5
 #| echo: false
 learnr2::question(
-  "Compare \"linear\", degree-4 \"polynomial\" (degree = 4, coef0 = 1), and \"radial\" (gamma = 1) support vector machines with standardized inputs (default scale = TRUE) across cost in c(0.01, 0.1, 1, 10, 100). Replace the code in that chunk to return a 15-row table with kernel, cost, n_sv, train_error, and marginal-weighted test_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a comparison of linear, degree-4 polynomial, and radial kernels, with gamma of 1, on standardized inputs, at the same five costs. Report the number of support vectors and the training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -333,11 +333,11 @@ expand_grid(
 
 ###
 
-Because dual optimization and prediction evaluate $h(x)$ solely through inner products $\hat{f}(x) = \sum_{i=1}^N \hat{\alpha}_i y_i K(x, x_i) + \hat{\beta}_0$, degree-4 polynomial kernels cut `test_error` to `0.246` and radial basis kernels $\exp(-\gamma \|x - x'\|^2)$ reach `0.226` at `cost = 10` without ever materializing an infinite-dimensional feature vector. Pushing radial `cost` up to `100` drives `train_error` down to `0.130` (`85` support vectors) while lifting `test_error` back up to `0.236` as the boundary wiggles around noisy points.
+A kernel lets the machine fit in a huge expanded space while computing only similarities between pairs of points. The radial kernel reaches 0.226 test error at a cost of 10, against 0.246 for the polynomial.
 
 ### Exercise 6
 
-Test how radial kernel inverse-width `gamma` interacts with `cost` in raw coordinates (`scale = FALSE`) across `gamma` in `c(0.1, 0.5, 1, 5)` and `cost` in `c(0.01, 0.1, 1, 10, 100)`. Replace the code in that chunk to reshape `marginal`-weighted `test_error` (rounded to `3` decimal places) into a `4`-row wide table with `gamma` and columns `C_0.01` through `C_100`. Render.
+Replace the code in that chunk with a table of grid test error for radial kernels on the unscaled inputs, with gamma of 0.1, 0.5, 1, and 5 as rows and the same five costs as columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -345,7 +345,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-6
 #| echo: false
 learnr2::question(
-  "Test how radial kernel inverse-width gamma interacts with cost in raw coordinates (scale = FALSE) across gamma in c(0.1, 0.5, 1, 5) and cost in c(0.01, 0.1, 1, 10, 100). Replace the code in that chunk to reshape marginal-weighted test_error (rounded to 3 decimal places) into a 4-row wide table with gamma and columns C_0.01 through C_100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of grid test error for radial kernels on the unscaled inputs, with gamma of 0.1, 0.5, 1, and 5 as rows and the same five costs as columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -377,11 +377,11 @@ expand_grid(
 
 ###
 
-Optimal regularization depends strongly on kernel scale: narrow, peaked bumps (`gamma = 5`) require heavy shrinkage (`C = 0.01` or `0.1`, giving `0.230`) and degrade badly at `C = 100` (`0.308`), whereas wide, smooth bumps (`gamma = 0.1`) underfit unless `C` reaches `100` (`0.257`). At `gamma = 1` and `cost = 1`, radial SVM achieves `0.218` grid test error — just `0.008` above the `0.210` Bayes bound!
+The best cost depends on the kernel's width: narrow kernels need a small cost, and wide ones need a large one. With gamma of 1 and a cost of 1, the error is 0.218, close to the 0.210 Bayes error.
 
 ### Exercise 7
 
-Inspect Karush-Kuhn-Tucker margin regions and loss functions on that unscaled `gamma = 1, cost = 1` radial SVM (`decision.values = TRUE`). Orient the decision function $\hat{f}(x_i)$ so positive values predict `y == 1`, compute functional margins $y_i \hat{f}(x_i)$ with $y_i \in \{-1, +1\}$, and group the `200` training points into `"Non-Support Outside Margin"` (indices not in `fit$index`), `"Support On or Inside Margin"` (support vectors with $y_i \hat{f}(x_i) \ge 0$), and `"Misclassified Support"` ($y_i \hat{f}(x_i) < 0$), summarizing `n_points`, `share`, `mean_hinge` ($\max(0, 1 - y_i \hat{f}(x_i))$), and `mean_deviance` ($\log(1 + \exp(-y_i \hat{f}(x_i)))$), rounded to `3` decimals. Render.
+For the radial machine with gamma of 1 and cost of 1, replace the code in that chunk with a summary of the training points in three groups: outside the margin, support vectors on the right side, and misclassified support vectors. Report each group's size, share, mean hinge loss, and mean logistic deviance. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -389,7 +389,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-7
 #| echo: false
 learnr2::question(
-  "Inspect Karush-Kuhn-Tucker margin regions and loss functions on that unscaled gamma = 1, cost = 1 radial SVM (decision.values = TRUE). Orient the decision function f_hat(x_i) so positive values predict y == 1, compute functional margins y_i * f_hat(x_i) with y_i in {-1, +1}, and group the 200 training points into \"Non-Support Outside Margin\" (indices not in fit$index), \"Support On or Inside Margin\" (support vectors with y_i * f_hat(x_i) >= 0), and \"Misclassified Support\" (y_i * f_hat(x_i) < 0), summarizing n_points, share, mean_hinge (max(0, 1 - y_i * f_hat(x_i))), and mean_deviance (log(1 + exp(-y_i * f_hat(x_i)))), rounded to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For the radial machine with gamma of 1 and cost of 1, replace the code in that chunk with a summary of the training points in three groups: outside the margin, support vectors on the right side, and misclassified support vectors. Report each group's size, share, mean hinge loss, and mean logistic deviance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -428,11 +428,11 @@ tibble(
 
 ###
 
-Rewriting the SVM objective as $\sum_{i=1}^N [1 - y_i f(x_i)]_+ + \frac{\lambda}{2}\|\beta\|^2$ with $\lambda = 1 / C$ reveals why `84` of `200` points (`42.0%`) drop out completely (`mean_hinge = 0.000`, $\hat{\alpha}_i = 0$): hinge loss has a sharp kink at $y_i f(x_i) = 1$ and estimates the posterior mode $\text{sign}(\Pr(Y = +1 \mid x) - \frac{1}{2})$ directly. Logistic binomial deviance (`mean_deviance = 0.256` outside the margin) instead stays smooth and strictly positive everywhere so it can estimate log-odds $\log \frac{\Pr(Y = +1 \mid x)}{\Pr(Y = -1 \mid x)}$.
+Hinge loss is exactly zero for points beyond the margin, so 84 of the 200 points drop out of the fit entirely. Logistic deviance never reaches zero, so logistic regression uses every point.
 
 ### Exercise 8
 
-Test Section 12.3.4's "Skin of the Orange" simulation (`set.seed(1202)`): generate `200` training observations (`100` per class) and `1,000` test observations (`500` per class) where Class `0` draws `4` standard normal coordinates $X_1, \dots, X_4$, Class `1` draws `4` standard normal coordinates conditioned by rejection sampling (`3,000`-row candidate batches) on $9 \le \sum_{j=1}^4 X_j^2 \le 16$, and `6` independent $N(0, 1)$ noise features $X_5, \dots, X_{10}$ are appended. Compare test error on `x1:x4` (`no_noise_4d`) versus `x1:x10` (`six_noise_10d`) and their difference (`error_jump`) across `"Linear SVM"`, `"Poly-2 SVM"` (`degree = 2, coef0 = 1`), `"Poly-4 SVM"` (`degree = 4, coef0 = 1`), `"Radial SVM"` (all `cost = 1`), and `"Additive MARS"` (`earth(..., degree = 1)` thresholded at `0.5`), rounded to `3` decimals. Render.
+Replace the code in that chunk with the chapter's skin-of-the-orange simulation, using seed 1202: class 0 is 4 standard normal inputs, and class 1 is the same but with squared radius between 9 and 16. Compare test error with and without 6 added noise inputs for linear, degree-2, degree-4, and radial machines at cost 1, and for additive MARS. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -440,7 +440,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-8
 #| echo: false
 learnr2::question(
-  "Test Section 12.3.4's \"Skin of the Orange\" simulation (set.seed(1202)): generate 200 training observations (100 per class) and 1,000 test observations (500 per class) where Class 0 draws 4 standard normal coordinates X1..X4, Class 1 draws 4 standard normal coordinates conditioned by rejection sampling (3,000-row candidate batches) on 9 <= sum(X_j^2) <= 16, and 6 independent N(0, 1) noise features X5..X10 are appended. Compare test error on x1:x4 (no_noise_4d) versus x1:x10 (six_noise_10d) and their difference (error_jump) across \"Linear SVM\", \"Poly-2 SVM\" (degree = 2, coef0 = 1), \"Poly-4 SVM\" (degree = 4, coef0 = 1), \"Radial SVM\" (all cost = 1), and \"Additive MARS\" (earth(..., degree = 1) thresholded at 0.5), rounded to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the chapter's skin-of-the-orange simulation, using seed 1202: class 0 is 4 standard normal inputs, and class 1 is the same but with squared radius between 9 and 16. Compare test error with and without 6 added noise inputs for linear, degree-2, degree-4, and radial machines at cost 1, and for additive MARS. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -500,17 +500,17 @@ eval_orange(paste0("x", 1:4)) |>
 
 ###
 
-Because Class `1` wraps around Class `0` like a four-dimensional spherical shell ($9 \le \sum_{j=1}^4 X_j^2 \le 16$), `"Linear SVM"` fails (`0.451`), whereas `"Poly-2 SVM"` (`0.052`) and `"Radial SVM"` (`0.062`) excel in `4D` and then more than double their test error (`0.126` and `0.140`) once six pure noise coordinates dilute pairwise inner products and Euclidean distances! `"Additive MARS"` prunes away irrelevant noise hinges automatically, holding steady from `0.072` to `0.079` (`error_jump = 0.007`).
+Class 1 wraps around class 0 like a shell, so the linear machine fails, at 0.451. The polynomial and radial machines do well with 4 inputs but more than double their error once 6 noise inputs are added, while additive MARS barely changes.
 
 ### Exercise 9
 
-Describe what this simulation comparison table shows.
+In your own words, what happened to the kernel machines when noise inputs were added?
 
 ```{r}
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-9
 #| echo: false
 learnr2::question(
-  "Describe what this simulation comparison table shows.",
+  "In your own words, what happened to the kernel machines when noise inputs were added?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -521,15 +521,15 @@ learnr2::question(
 
 ###
 
-The five-row table compares `1,000`-point test error on the four-dimensional Skin of the Orange spherical shell problem before and after adding six standard normal noise features. Without noise, degree-2 polynomial SVM (`0.052`) and radial SVM (`0.062`) beat additive MARS (`0.072`) while linear SVM fails (`0.451`), whereas adding six noise features doubles polynomial and radial SVM error (`0.126`, `0.190`, and `0.140`) while additive MARS barely changes (`0.079`, an increase of just `0.007`).
+The degree-2 polynomial and radial machines more than doubled their test error once 6 noise inputs were added. Additive MARS barely changed.
 
 ###
 
-Kernels do not get a free pass around the curse of dimensionality: isotropic radial and polynomial kernels weight all $p$ coordinates equally unless domain knowledge or adaptive feature selection removes uninformative dimensions first.
+Radial and polynomial kernels weigh every input equally. Unless useless inputs are removed first, they dilute the signal that the kernel measures.
 
 ### Exercise 10
 
-Return to `data/mixture_train.csv` and `data/mixture_grid.csv` to map the unscaled radial SVM (`kernel = "radial", gamma = 1, cost = 1, scale = FALSE`, `decision.values = TRUE`). Make a rough two-dimensional scatterplot of the `200` training points colored by `factor(y)`, overlaid with the SVM decision boundary (`0` contour of oriented $\hat{f}(x)$), its two dashed soft-margin curves (`-1` and `+1` contours), and a dotted purple true Bayes contour (`prob = 0.5`). Render.
+Replace the code in that chunk with a plot of the mixture's 200 training points, colored by class, for the unscaled radial machine with gamma of 1 and cost of 1. Draw its decision boundary, its two margin curves, and the true Bayes boundary. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -537,7 +537,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-10
 #| echo: false
 learnr2::question(
-  "Return to data/mixture_train.csv and data/mixture_grid.csv to map the unscaled radial SVM (kernel = \"radial\", gamma = 1, cost = 1, scale = FALSE, decision.values = TRUE). Make a rough two-dimensional scatterplot of the 200 training points colored by factor(y), overlaid with the SVM decision boundary (0 contour of oriented f_hat(x)), its two dashed soft-margin curves (-1 and +1 contours), and a dotted purple true Bayes contour (prob = 0.5). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a plot of the mixture's 200 training points, colored by class, for the unscaled radial machine with gamma of 1 and cost of 1. Draw its decision boundary, its two margin curves, and the true Bayes boundary. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -567,11 +567,11 @@ ggplot() +
 
 ###
 
-Notice how the curved $\hat{f}(x) = 0$ decision contour tracks the S-shaped Bayes optimal curve across the entire central overlap region, while the $\hat{f}(x) = \pm 1$ soft-margin loops enclose dense interior islands of pure Class `0` and Class `1` observations.
+The machine's boundary follows the curved Bayes boundary across the region where the classes overlap. The margin curves enclose pockets of points that are clearly one class.
 
 ### Exercise 11
 
-Polish that figure into a publication-ready decision-boundary and soft-margin map. Lightly shade the `6,831`-point grid by predicted SVM class, encode `"Support Vector (n = 116)"` as solid circles and `"Outside Margin (n = 84)"` as open circles alongside `"Class 0"` and `"Class 1"` colors, include a linetype legend for `"Radial SVM Boundary (0.218)"`, `"Soft Margin Band (f = ±1)"`, and `"Bayes Optimal (0.210)"`, apply `theme_minimal()` with legends on top, and add a title, a takeaway subtitle citing the `21.8%` vs `21.0%` error rates and `116` of `200` support vectors, human-readable axis labels, and a source caption. Render.
+Improve the plot. Shade the grid by predicted class, mark support vectors with filled circles and other points with open circles, and give the boundary lines a legend with their test errors. Put the legends on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -579,7 +579,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: support-vector-margins-and-kernels-on-the-mixture-benchmark-11
 #| echo: false
 learnr2::question(
-  "Polish that figure into a publication-ready decision-boundary and soft-margin map. Lightly shade the 6,831-point grid by predicted SVM class, encode \"Support Vector (n = 116)\" as solid circles and \"Outside Margin (n = 84)\" as open circles alongside \"Class 0\" and \"Class 1\" colors, include a linetype legend for \"Radial SVM Boundary (0.218)\", \"Soft Margin Band (f = ±1)\", and \"Bayes Optimal (0.210)\", apply theme_minimal() with legends on top, and add a title, a takeaway subtitle citing the 21.8% vs 21.0% error rates and 116 of 200 support vectors, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Shade the grid by predicted class, mark support vectors with filled circles and other points with open circles, and give the boundary lines a legend with their test errors. Put the legends on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -665,7 +665,7 @@ ggplot() +
 
 ###
 
-Every open circle sits deep inside one of the dashed $\hat{f}(x) = \pm 1$ pockets where hinge loss vanishes and $\hat{\alpha}_i = 0$, leaving the boundary determined solely by the `116` solid-dot support vectors along or across the overlap zone.
+Every open circle sits beyond its margin, where the hinge loss is zero. Only the 116 support vectors, near or across the overlap, determine the boundary.
 
 ### Exercise 12
 
@@ -686,11 +686,11 @@ learnr2::question(
 
 ###
 
-The two-dimensional map displays `200` Class `0` and Class `1` training observations over the `6,831`-point mixture grid alongside the solid Radial SVM decision boundary (`21.8%` test error), the dashed $\hat{f} = \pm 1$ soft-margin contours, and the dotted Bayes optimal boundary (`21.0%` test error). Solid circles mark the `116` support vectors that fall inside the soft-margin band or on the wrong side of the boundary, while `84` open circles sit strictly outside their class margins with zero weight in the fitted kernel expansion.
+The map shows the 200 training points with the radial machine's boundary, its margin curves, and the Bayes boundary. The machine's boundary, at 21.8% test error, tracks the Bayes boundary, at 21.0%, and its 116 support vectors lie in or across the margin band.
 
 ###
 
-Support vector regression inherits this same sparsity by replacing squared residuals with an $\varepsilon$-insensitive tube $V_\varepsilon(r) = \max(0, |r| - \varepsilon)$ that ignores small errors $|y_i - f(x_i)| < \varepsilon$ and penalizes large residuals linearly like Huber robust regression.
+Support vector regression works the same way. It ignores errors smaller than a set amount and penalizes larger ones linearly, so only some points shape the fit.
 
 ### Exercise 13
 
@@ -722,11 +722,11 @@ e4f5g6h Initial setup
 
 ###
 
-Whereas support vector machines build pairwise binary classifiers, Fisher's linear discriminant analysis handles $K \ge 3$ classes natively and generalizes through nonlinear basis scoring, spatial roughness penalties, and multi-prototype Gaussian mixtures.
+Support vector machines handle more than two classes by combining two-class machines. Linear discriminant analysis handles any number of classes directly, and it can be made flexible with basis expansions or mixtures.
 
 ## Flexible and mixture discriminants on waveform signals
 
-Leo Breiman and coauthors (`1984`) introduced a `21`-coordinate, three-class analog signal benchmark (`waveform.csv`, `300` training waveforms and `500` held-out test waveforms) whose Bayes optimal error rate is approximately `0.140` (`14.0%`). This section uncovers the triangular convex-edge geometry of the three waveform classes and compares classical, flexible spline, support vector, and Gaussian-mixture discriminants.
+The waveform data, from Leo Breiman and coauthors, have 21 inputs, three classes, 300 training waveforms, and 500 test waveforms, with a Bayes error of about 0.140. This section compares discriminant analysis, its flexible and mixture extensions, and support vector machines on them.
 
 ### Exercise 1
 
@@ -753,11 +753,11 @@ mixture_grid.csv  mixture_train.csv  waveform.csv
 
 ###
 
-Each waveform measures `21` noisy amplitudes $X_1, \dots, X_{21}$ formed by blending two of three shifted triangular basis waves — $h_1(j) = \max(6 - |j - 11|, 0)$ peaking at `j = 11`, $h_2(j) = h_1(j - 4)$ peaking at `j = 15`, and $h_3(j) = h_1(j + 4)$ peaking at `j = 7` — using a random weight $U \sim \text{Uniform}(0, 1)$ plus standard normal noise $\varepsilon_j \sim N(0, 1)$.
+Each waveform is a random blend of two of three triangular waves, plus standard normal noise, measured at 21 points. The three waves peak at points 7, 11, and 15.
 
 ### Exercise 2
 
-Start a new chunk in `analysis.qmd` that reads `data/waveform.csv` without column-type messages and prints the tibble directly (not `glimpse()`, since there are `23` columns). Render.
+Start a new chunk that reads `data/waveform.csv` and prints it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -765,7 +765,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-2
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/waveform.csv without column-type messages and prints the tibble directly (not glimpse(), since there are 23 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that reads data/waveform.csv and prints it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -781,11 +781,11 @@ read_csv("data/waveform.csv", show_col_types = FALSE)
 
 ###
 
-Column `set` marks `"train"` (`300` rows) versus `"test"` (`500` rows), integer `y` identifies Class `1` ($U h_1 + (1 - U) h_2 + \varepsilon$), Class `2` ($U h_1 + (1 - U) h_3 + \varepsilon$), or Class `3` ($U h_2 + (1 - U) h_3 + \varepsilon$), and `x1` through `x21` record digitized amplitudes.
+The `set` column marks the training and test rows, and `y` gives the class, 1, 2, or 3. Each class blends a different pair of the three waves.
 
 ### Exercise 3
 
-Verify class balance across both splits. Replace the code in that chunk to count rows per `(set, y)` combination, reshape into columns `class_1`, `class_2`, and `class_3`, and add a `total` column. Render.
+Replace the code in that chunk with a count of waveforms in each class, with one row for each set and a column for the total. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -793,7 +793,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-3
 #| echo: false
 learnr2::question(
-  "Verify class balance across both splits. Replace the code in that chunk to count rows per (set, y) combination, reshape into columns class_1, class_2, and class_3, and add a total column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a count of waveforms in each class, with one row for each set and a column for the total. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -812,11 +812,11 @@ read_csv("data/waveform.csv", show_col_types = FALSE) |>
 
 ###
 
-Training counts (`94`, `106`, and `100` totaling `300`) and held-out test counts (`175`, `152`, and `173` totaling `500`) reflect equal `1 / 3` prior probabilities. Because $h_1$, $h_2$, and $h_3$ define three vertices of a triangle in $\mathbb{R}^{21}$, noiseless signals from each class lie uniformly along one of the triangle's three edges rather than clustering around a single Gaussian center.
+The classes are close to balanced in both sets, matching equal prior probabilities. Without noise, each class's waveforms would lie along one edge of a triangle whose corners are the three waves, not around a single center.
 
 ### Exercise 4
 
-Inspect the average training waveform profile for each class across `x1` through `x21`. Replace the code in that chunk to filter to `set == "train"` and return a `3`-row table sorted by `y` showing `peak_j` (coordinate `1`..`21` with highest class mean), `peak_mean`, and mean amplitudes `at_j7`, `at_j11`, and `at_j15` at the three basis-wave peaks, rounded to `2` decimal places. Render.
+Replace the code in that chunk with a table of the average training waveform for each class: the point where it peaks, its value there, and its values at points 7, 11, and 15. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -824,7 +824,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-4
 #| echo: false
 learnr2::question(
-  "Inspect the average training waveform profile for each class across x1 through x21. Replace the code in that chunk to filter to set == \"train\" and return a 3-row table sorted by y showing peak_j (coordinate 1..21 with highest class mean), peak_mean, and mean amplitudes at_j7, at_j11, and at_j15 at the three basis-wave peaks, rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of the average training waveform for each class: the point where it peaks, its value there, and its values at points 7, 11, and 15. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -853,11 +853,11 @@ read_csv("data/waveform.csv", show_col_types = FALSE) |>
 
 ###
 
-Since $E[U] = 0.5$, each class centroid averages two height-`6` basis triangles: Class `1` stays elevated at `j = 11` (`3.91`) and `j = 15` (`3.96`, peaking at `j = 12` with `4.17`), Class `2` stays elevated at `j = 7` (`4.03`) and `j = 11` (`3.71`), and Class `3` spans the outer peaks `j = 7` (`2.74`) and `j = 15` (`3.49`) with a dip in the middle (`1.95` at `j = 11`).
+Each class's average mixes two waves, so it is high at those two waves' peaks. Class 3, which blends the waves that peak at 7 and 15, dips to 1.95 at point 11.
 
 ### Exercise 5
 
-Fit classical linear discriminant analysis (`lda()`) and quadratic discriminant analysis (`qda()`) on the `300` training waveforms (`x1` through `x21`). Replace the code in that chunk to return a `2`-row table comparing `"LDA (Pooled Covariance)"` and `"QDA (Separate Covariances)"` on `cov_params` ($21 \times 22 / 2$ vs $3 \times 21 \times 22 / 2$), `train_error`, and `test_error` on the `500` test waveforms, rounded to `3` decimal places. Render.
+Replace the code in that chunk with a comparison of linear and quadratic discriminant analysis on the 300 training waveforms: the number of covariance parameters each estimates, and the training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -865,7 +865,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-5
 #| echo: false
 learnr2::question(
-  "Fit classical linear discriminant analysis (lda()) and quadratic discriminant analysis (qda()) on the 300 training waveforms (x1 through x21). Replace the code in that chunk to return a 2-row table comparing \"LDA (Pooled Covariance)\" and \"QDA (Separate Covariances)\" on cov_params (21 * 22 / 2 vs 3 * 21 * 22 / 2), train_error, and test_error on the 500 test waveforms, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a comparison of linear and quadratic discriminant analysis on the 300 training waveforms: the number of covariance parameters each estimates, and the training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -899,11 +899,11 @@ tibble(
 
 ###
 
-Estimating `693` separate covariance parameters across only `300` training waveforms lets QDA memorize sample noise (`train_error = 0.047`) while lifting `test_error` to `0.218` — worse than `231`-parameter pooled LDA (`0.210`)! On higher-dimensional digitized signals or images such as `256`-pixel postal digits, *Penalized Discriminant Analysis* (PDA, Section 12.6) regularizes $\Sigma_W + \lambda \Omega$ so neighboring correlated coordinates receive smooth discriminant weights instead of noisy alternating signs.
+Quadratic discriminant analysis estimates 693 covariance parameters from just 300 waveforms, so it fits the noise. Its test error, 0.218, is worse than the 0.210 of linear discriminant analysis, which shares one covariance across classes.
 
 ### Exercise 6
 
-Build *Flexible Discriminant Analysis* (FDA, Section 12.5) by fitting multi-response MARS regressions (`earth()` with `degree = 1` and `degree = 2`) from `x1:x21` onto the `300`-by-`3` class-indicator matrix, evaluating the selected spline basis matrices on train and test (`model.matrix(earth_fit, x = ...)[, -1]`), and fitting `lda()` in that enlarged basis space. Replace the code in that chunk to compare `"LDA (Raw 21 Inputs)"`, `"FDA / MARS (Degree 1)"`, and `"FDA / MARS (Degree 2)"` on `n_features`, `train_error`, and `test_error`, rounded to `3` decimal places. Render.
+Replace the code in that chunk with *flexible discriminant analysis*: fit MARS from the inputs to the three class indicators, with degree 1 and degree 2, then run linear discriminant analysis on the MARS basis functions. Compare both with plain linear discriminant analysis on the number of features and the training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -911,7 +911,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-6
 #| echo: false
 learnr2::question(
-  "Build Flexible Discriminant Analysis (FDA, Section 12.5) by fitting multi-response MARS regressions (earth() with degree = 1 and degree = 2) from x1:x21 onto the 300-by-3 class-indicator matrix, evaluating the selected spline basis matrices on train and test (model.matrix(earth_fit, x = ...)[, -1]), and fitting lda() in that enlarged basis space. Replace the code in that chunk to compare \"LDA (Raw 21 Inputs)\", \"FDA / MARS (Degree 1)\", and \"FDA / MARS (Degree 2)\" on n_features, train_error, and test_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with flexible discriminant analysis: fit MARS from the inputs to the three class indicators, with degree 1 and degree 2, then run linear discriminant analysis on the MARS basis functions. Compare both with plain linear discriminant analysis on the number of features and the training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -957,11 +957,11 @@ tibble(
 
 ###
 
-Optimal scoring casts LDA as canonical multi-response regression $\min_{\beta, \theta} \sum_{\ell=1}^L \sum_{i=1}^N (\theta_\ell(g_i) - x_i^\top \beta_\ell)^2$ followed by nearest-centroid Mahalanobis classification, avoiding the three-class indicator masking problem of naive least squares. Replacing raw features with `11` additive MARS hinges matches LDA (`0.212` vs `0.210`), while `22` pairwise interaction hinges trim `test_error` modestly to `0.198`.
+Flexible discriminant analysis treats linear discriminant analysis as a regression of class scores on the inputs, then swaps in a flexible regression. With degree-2 MARS, test error falls modestly, from 0.210 to 0.198.
 
 ### Exercise 7
 
-Implement *Mixture Discriminant Analysis* (MDA, Section 12.7) across `subclasses_per_class` in `c(1, 3, 5)`: for each `K_sub`, set `set.seed(1207)`, partition each training class into `K_sub` prototypes with `kmeans(..., centers = K_sub, nstart = 25)`, fit a single pooled-covariance `lda()` over all `3 * K_sub` subclasses, and sum each parent class's `K_sub` subclass posterior probabilities to classify train and test rows. Replace the code in that chunk to display `subclasses_per_class`, `total_prototypes`, `train_error`, and `test_error`, rounded to `3` decimal places. Render.
+Replace the code in that chunk with *mixture discriminant analysis*, using seed 1207: split each class into 1, 3, or 5 clusters with k-means, fit one linear discriminant analysis over all the clusters, and add up each class's cluster probabilities. Report the training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -969,7 +969,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-7
 #| echo: false
 learnr2::question(
-  "Implement Mixture Discriminant Analysis (MDA, Section 12.7) across subclasses_per_class in c(1, 3, 5): for each K_sub, set set.seed(1207), partition each training class into K_sub prototypes with kmeans(..., centers = K_sub, nstart = 25), fit a single pooled-covariance lda() over all 3 * K_sub subclasses, and sum each parent class's K_sub subclass posterior probabilities to classify train and test rows. Replace the code in that chunk to display subclasses_per_class, total_prototypes, train_error, and test_error, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with mixture discriminant analysis, using seed 1207: split each class into 1, 3, or 5 clusters with k-means, fit one linear discriminant analysis over all the clusters, and add up each class's cluster probabilities. Report the training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1009,11 +1009,11 @@ map_dfr(c(1L, 3L, 5L), \(K_sub) {
 
 ###
 
-Splitting each class from `1` centroid (`test_error = 0.210`, identical to LDA) into `3` shared-covariance prototypes (`9` total centers) drops held-out `test_error` sharply to `0.176` (`0.172` at `5` subclasses), closely matching Table 12.4's `0.169` MDA average! Stringing three Gaussian beads with common covariance $\Sigma$ along each edge of the waveform triangle mirrors the true $U \in (0, 1)$ data-generating line segments without multiplying covariance parameters.
+Moving from 1 center per class to 3 drops test error from 0.210 to 0.176. Several centers along each class's edge of the triangle match how the waveforms were made.
 
 ### Exercise 8
 
-Combine all Chapter 12 waveform classifiers into a single benchmark table alongside `"Bayes Optimal"` (`test_error = 0.140`), adding multiclass `"Linear SVM (C = 1)"` and `"Radial SVM (C = 1)"` (`svm(factor(y) ~ ., data = w_tr, ...)`), `"MDA (3 Subclasses)"` (`set.seed(1207)`), `"FDA / MARS (Degree 2)"`, `"LDA"`, `"FDA / MARS (Degree 1)"`, and `"QDA"`. Replace the code in that chunk to sort by `test_error` and display `model`, `train_error`, `test_error`, and `excess_over_bayes` (`test_error - 0.140`), rounded to `3` decimal places. Render.
+Replace the code in that chunk with one table of the waveform classifiers so far, using mixture discriminant analysis with 3 clusters, plus linear and radial machines at cost 1 and the 0.140 Bayes error. Sort it by test error and add each model's excess over the Bayes error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1021,7 +1021,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-8
 #| echo: false
 learnr2::question(
-  "Combine all Chapter 12 waveform classifiers into a single benchmark table alongside \"Bayes Optimal\" (test_error = 0.140), adding multiclass \"Linear SVM (C = 1)\" and \"Radial SVM (C = 1)\" (svm(factor(y) ~ ., data = w_tr, ...)), \"MDA (3 Subclasses)\" (set.seed(1207)), \"FDA / MARS (Degree 2)\", \"LDA\", \"FDA / MARS (Degree 1)\", and \"QDA\". Replace the code in that chunk to sort by test_error and display model, train_error, test_error, and excess_over_bayes (test_error - 0.140), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with one table of the waveform classifiers so far, using mixture discriminant analysis with 3 clusters, plus linear and radial machines at cost 1 and the 0.140 Bayes error. Sort it by test error and add each model's excess over the Bayes error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1103,44 +1103,19 @@ tibble(
 
 ###
 
-Multiclass `"Radial SVM (C = 1)"` (which **e1071** resolves by pairwise one-versus-one voting across all $\binom{3}{2} = 3$ class pairs) achieves `0.164` test error — only `0.024` above the `0.140` Bayes bound — followed closely by `"MDA (3 Subclasses)"` at `0.176`. Unlike `"Skin of the Orange"`, all `21` waveform coordinates carry correlated signal, so isotropic radial kernels thrive here!
+The radial machine does best, at 0.164, only 0.024 above the Bayes error. Here all 21 inputs carry signal, so a kernel that weighs every input equally works well.
 
 ### Exercise 9
 
-Describe what this waveform benchmark table shows.
+Replace the code in that chunk with a dot plot of training and test error for the seven classifiers, ordered by test error, with a dashed line at the 0.14 Bayes error. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
 #| label: flexible-and-mixture-discriminants-on-waveform-signals-9
 #| echo: false
 learnr2::question(
-  "Describe what this waveform benchmark table shows.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The eight-row table ranks seven fitted classifiers on the `300`-train, `500`-test waveform benchmark against the `0.140` Bayes optimal error floor. Radial SVM (`0.164` test error, `0.024` above Bayes) and 3-subclass MDA (`0.176` test error) perform best, ahead of Linear SVM and degree-2 FDA/MARS (`0.198`), LDA (`0.210`), degree-1 FDA/MARS (`0.212`), and QDA (`0.218`, despite having the lowest training error at `0.047`).
-
-###
-
-Notice how ranking models by `train_error` would pick the single worst held-out classifier (`QDA`, `0.047` train vs `0.218` test), whereas pooled-covariance `MDA (3 Subclasses)` keeps a modest generalization gap (`0.127` train vs `0.176` test).
-
-### Exercise 10
-
-Make a rough horizontal dot plot comparing `"Training"` and `"Test"` error rates across the `7` fitted waveform classifiers, ordered from lowest to highest `Test` error from top to bottom, with a vertical dashed reference line at the `0.14` Bayes optimal error rate. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: flexible-and-mixture-discriminants-on-waveform-signals-10
-#| echo: false
-learnr2::question(
-  "Make a rough horizontal dot plot comparing \"Training\" and \"Test\" error rates across the 7 fitted waveform classifiers, ordered from lowest to highest Test error from top to bottom, with a vertical dashed reference line at the 0.14 Bayes optimal error rate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a dot plot of training and test error for the seven classifiers, ordered by test error, with a dashed line at the 0.14 Bayes error. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1151,7 +1126,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: flexible-and-mixture-discriminants-on-waveform-signals-10-answer
+#| label: flexible-and-mixture-discriminants-on-waveform-signals-9-answer
 #| echo: true
 #| fig-alt: "Horizontal dot plot comparing Training and Test misclassification rates across seven waveform classifiers ordered from Radial SVM at the top to QDA at the bottom, with a vertical dashed line at 0.14 for the Bayes optimal error rate."
 wave <- read_csv("data/waveform.csv", show_col_types = FALSE)
@@ -1225,19 +1200,19 @@ tibble(
 
 ###
 
-Every `Test` dot sits strictly to the right of the `0.14` Bayes reference line, whereas five of the seven `Training` dots push well below the irreducible `0.14` population limit by fitting finite-sample noise in the `300` training waveforms.
+Every test dot lies to the right of the Bayes line, but five training dots fall well below it. A training error below the Bayes error means the model has fit noise.
 
-### Exercise 11
+### Exercise 10
 
-Polish that benchmark comparison into a publication-ready dumbbell graphic. Connect `"Training Error (n = 300)"` and `"Test Error (n = 500)"` dots with horizontal grey segments for each classifier, label the vertical dashed reference line `"Bayes Optimal (14.0%)"`, format the horizontal axis as percentages (`scales::label_percent(accuracy = 1)` from `0%` to `25%`), apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing Radial SVM (`16.4%`), 3-subclass MDA (`17.6%`), and QDA's overfitting (`4.7%` vs `21.8%`) relative to the `14.0%` Bayes bound, clean axis labels, and a source caption. Render.
+Improve the plot. Join each classifier's training and test dots with a segment, label the Bayes line, show error as a percent from 0% to 25%, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: flexible-and-mixture-discriminants-on-waveform-signals-11
+#| label: flexible-and-mixture-discriminants-on-waveform-signals-10
 #| echo: false
 learnr2::question(
-  "Polish that benchmark comparison into a publication-ready dumbbell graphic. Connect \"Training Error (n = 300)\" and \"Test Error (n = 500)\" dots with horizontal grey segments for each classifier, label the vertical dashed reference line \"Bayes Optimal (14.0%)\", format the horizontal axis as percentages (scales::label_percent(accuracy = 1) from 0% to 25%), apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing Radial SVM (16.4%), 3-subclass MDA (17.6%), and QDA's overfitting (4.7% vs 21.8%) relative to the 14.0% Bayes bound, clean axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Join each classifier's training and test dots with a segment, label the Bayes line, show error as a percent from 0% to 25%, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1248,7 +1223,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: flexible-and-mixture-discriminants-on-waveform-signals-11-answer
+#| label: flexible-and-mixture-discriminants-on-waveform-signals-10-answer
 #| echo: true
 #| fig-alt: "Horizontal dumbbell chart of Training Error (n = 300) and Test Error (n = 500) across seven waveform classifiers against a vertical dashed Bayes Optimal line at 14.0%. Radial SVM (16.4% test) and 3-subclass MDA (17.6% test) sit closest to the 14.0% Bayes bound, whereas QDA spans the widest overfitting gap from 4.7% training error to 21.8% test error."
 wave <- read_csv("data/waveform.csv", show_col_types = FALSE)
@@ -1335,14 +1310,14 @@ tibble(
 
 ###
 
-Horizontal segment lengths make generalization bias immediately visible: `MDA (3 Subclasses)` (`12.7%` to `17.6%`) and `LDA` (`15.3%` to `21.0%`) span narrow `5`-point gaps by sharing one pooled covariance matrix across prototypes, whereas unconstrained `QDA` stretches `17.1` percentage points from `4.7%` to `21.8%`.
+Each segment's length shows the gap between training and test error. Mixture discriminant analysis and linear discriminant analysis have gaps of about 5 points, while quadratic discriminant analysis stretches from 4.7% to 21.8%.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: flexible-and-mixture-discriminants-on-waveform-signals-12
+#| label: flexible-and-mixture-discriminants-on-waveform-signals-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -1356,17 +1331,17 @@ learnr2::question(
 
 ###
 
-The horizontal dumbbell chart compares training error on `300` waveforms and held-out test error on `500` waveforms across seven classifiers relative to the vertical dashed `14.0%` Bayes optimal bound. Radial SVM (`16.4%` test error) and 3-subclass MDA (`17.6%` test error) come closest to the `14.0%` theoretical floor, followed by Linear SVM and degree-2 FDA/MARS (`19.8%`), LDA (`21.0%`), degree-1 FDA/MARS (`21.2%`), and QDA (`21.8%`), which exhibits the largest overfitting jump from `4.7%` training error.
+The chart compares training and test error for seven classifiers on the waveforms, against the 14.0% Bayes error. The radial machine, at 16.4%, and mixture discriminant analysis, at 17.6%, come closest, while quadratic discriminant analysis jumps from 4.7% training error to 21.8% test error.
 
 ###
 
-Replacing single class centroids with multiple prototypes bridges model-based Gaussian mixtures directly into Chapter 13's $K$-means clustering, learning vector quantization, and nearest-neighbor rules.
+Giving each class several prototypes, as mixture discriminant analysis does, is also the idea behind k-means clustering and learning vector quantization.
 
 ## Summary
 
-This tutorial covered Chapter 12: Support Vector Machines and Flexible Discriminants from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how soft-margin support vector classifiers, polynomial and radial basis kernels, flexible spline discriminants, and Gaussian subclass mixtures construct nonlinear decision boundaries across a two-class Gaussian mixture, a noisy ten-dimensional shell simulation, and Breiman's `21`-coordinate waveform signals.
+This tutorial covered Chapter 12: Support Vector Machines and Flexible Discriminants from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You fit support vector machines with several kernels to a two-class mixture, saw noise inputs hurt them, and compared them with flexible and mixture discriminant analysis on waveform signals.
 
-For foundational primary papers behind the methods developed in this chapter, read Corinna Cortes and Vladimir Vapnik's [*Support-Vector Networks*](https://doi.org/10.1007/BF00994018) in *Machine Learning* and Trevor Hastie and Robert Tibshirani's [*Discriminant Analysis by Gaussian Mixtures*](https://doi.org/10.1111/j.2517-6161.1996.tb02073.x) in the *Journal of the Royal Statistical Society, Series B*.
+Corinna Cortes and Vladimir Vapnik introduced the support vector machine in [*Support-Vector Networks*](https://doi.org/10.1007/BF00994018), and Trevor Hastie and Robert Tibshirani introduced mixture discriminant analysis in [*Discriminant Analysis by Gaussian Mixtures*](https://doi.org/10.1111/j.2517-6161.1996.tb02073.x).
 
 ### Exercise 1
 
@@ -1390,7 +1365,7 @@ Your answer should look like `https://github.com/your-github-username/support-ve
 
 ###
 
-Your finished Quarto page pairs a `21.8%`-error radial support vector boundary (`116` support vectors vs the `21.0%` Bayes bound) on the two-class Gaussian mixture with a seven-classifier waveform benchmark led by Radial SVM (`16.4%`) and 3-subclass MDA (`17.6%`) near the `14.0%` Bayes floor.
+Your page shows a radial boundary at 21.8% error against the 21.0% Bayes error, and a waveform benchmark led by the radial machine at 16.4%.
 
 ### Exercise 2
 
@@ -1418,7 +1393,7 @@ Your answer should look like `https://your-github-username.github.io/support-vec
 
 ###
 
-Whether nonlinear boundaries come from reproducing-kernel inner products under hinge loss or basis-expanded and multi-prototype Mahalanobis distances, held-out generalization hinges on matching regularization and feature geometry to the underlying signal subspace.
+Whether a curved boundary comes from a kernel or from expanded inputs, it works only when its flexibility matches the signal. Too little flexibility leaves bias, and too much fits noise.
 
 ## Your Answers
 

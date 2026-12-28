@@ -38,7 +38,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 15: Random Forests from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how random split-variable subsets de-correlate bootstrap-aggregated decision trees, monitor generalization error on the fly with out-of-bag (`OOB`) predictions, contrast permutation and Gini variable importance across `4,601` emails, and respond when sparse signal features compete against pure Gaussian noise. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 15: Random Forests from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how a random forest makes its trees less alike, how its out-of-bag error tracks test error, how it ranks predictors, and what happens when noise predictors crowd out the signal. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -76,11 +76,11 @@ analysis_files
 
 ###
 
-Bootstrap aggregation (*bagging*) averages noisy, deep trees that are identically distributed across bootstrap draws, leaving bias unchanged while trimming prediction variance. Leo Breiman's *random forests* (`2001`) modify bagging by restricting every internal node split to a fresh random subset of $m \le p$ candidate predictors, breaking inter-tree correlation so simple unweighted ensembles rival adaptive gradient boosting.
+*Bagging* averages many deep trees, each grown on a bootstrap sample, which lowers variance and leaves bias alone. A *random forest* adds one change: each split may choose only from a fresh random subset of the predictors, which makes the trees less alike.
 
 ### Exercise 2
 
-Add a chunk to `analysis.qmd` that loads **[randomForest](https://cran.r-project.org/package=randomForest)**, **[tidyverse](https://www.tidyverse.org/)**, **[xgboost](https://xgboost.readthedocs.io/en/stable/R-package/index.html)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)** in that exact order, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+Add a chunk to `analysis.qmd` that loads **[randomForest](https://cran.r-project.org/package=randomForest)**, **[tidyverse](https://www.tidyverse.org/)**, **[xgboost](https://xgboost.readthedocs.io/en/stable/R-package/index.html)**, **[broom](https://broom.tidymodels.org/)**, and **[scales](https://scales.r-lib.org/)**, in that order, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -88,7 +88,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: introduction-2
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that loads randomForest, tidyverse, xgboost, broom, and scales in that exact order, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk to analysis.qmd that loads randomForest, tidyverse, xgboost, broom, and scales, in that order, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -107,7 +107,7 @@ library(scales)
 
 ###
 
-Loading **randomForest** before **tidyverse** keeps **[dplyr](https://dplyr.tidyverse.org/)**'s `combine()` and **[ggplot2](https://ggplot2.tidyverse.org/)**'s `margin()` unmasked in your session. In R's tree-ensemble ecosystem, **randomForest** wraps Breiman and Adele Cutler's reference Fortran implementation, **[ranger](https://imbs-hl.github.io/ranger/)** accelerates forests in multithreaded C++ for massive tables, and **xgboost** fits shrunk, shallow boosted trees sequentially.
+**randomForest** wraps the original code by Leo Breiman and Adele Cutler. **[ranger](https://imbs-hl.github.io/ranger/)** fits the same forests much faster on large tables, and **xgboost** fits boosted trees, which this tutorial compares with forests.
 
 ### Exercise 3
 
@@ -134,11 +134,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Algorithm 15.1 distinguishes two aggregation rules and default tuning choices: classification forests take majority class votes across $B$ trees grown to terminal size `nodesize = 1` with $m = \lfloor\sqrt{p}\rfloor$, whereas regression forests average numeric predictions $\hat{f}_{\text{rf}}^B(x) = \frac{1}{B}\sum_{b=1}^B T_b(x)$ across trees grown to `nodesize = 5` with $m = \lfloor p / 3 \rfloor$.
+A classification forest takes a majority vote of its trees and, by default, tries the square root of the number of predictors at each split. A regression forest averages its trees and tries a third of the predictors.
 
 ## Out-of-bag tracking and variable importance on spam
 
-Hewlett-Packard Labs' `4,601`-message email corpus pairs `57` word, punctuation, and capital-letter frequency inputs with an official `3,065`-train / `1,536`-test indicator (`test`). This section audits out-of-bag (`OOB`) generalization tracking, pits random subspace selection (`mtry = 7`) against pure bagging (`mtry = 57`) and gradient boosting, and compares OOB permutation importance against Gini split gains.
+This section fits a random forest to 4,601 emails from Hewlett-Packard Labs, checks its out-of-bag error against a test set, compares it with bagging and boosting, and ranks its predictors.
 
 ### Exercise 1
 
@@ -165,11 +165,11 @@ spam.csv
 
 ###
 
-Keeping the exact `3,065` training rows (`test == 0`) and `1,536` held-out test rows (`test == 1`) from Chapters 1, 9, and 10 lets us judge how much further ensemble randomization pushes misclassification error below single pruned CART trees (`~8.7%`) and additive logistic models (`~6.6%`).
+The `test` column keeps the book's split into 3,065 training emails and 1,536 test emails. Earlier chapters fit single trees and additive models to the same split, so their error rates compare directly with a forest's.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/spam.csv` without column-type messages and returns a one-row tibble summarizing `train_n` (`test == 0`), `test_n` (`test == 1`), `tr_spam_pct` and `te_spam_pct` (spam percentages rounded to `1` decimal place), `p` (predictor count excluding `spam` and `test`), `mtry_def` (`floor(sqrt(p))`), and `oob_share` (`round((1 - 1 / train_n)^train_n, 3)`). Render.
+Add a chunk that reads `data/spam.csv` and summarizes it in one row: the sizes of the training and test sets, the percent spam in each, the number of predictors, and the share of training emails that a bootstrap sample leaves out. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -177,7 +177,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/spam.csv without column-type messages and returns a one-row tibble summarizing train_n (test == 0), test_n (test == 1), tr_spam_pct and te_spam_pct (spam percentages rounded to 1 decimal place), p (predictor count excluding spam and test), mtry_def (floor(sqrt(p))), and oob_share (round((1 - 1 / train_n)^train_n, 3)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads data/spam.csv and summarizes it in one row: the sizes of the training and test sets, the percent spam in each, the number of predictors, and the share of training emails that a bootstrap sample leaves out. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -202,17 +202,11 @@ tibble(
 
 ###
 
-Sampling $N = 3{,}065$ training emails with replacement omits any specific email with probability $(1 - 1 / 3{,}065)^{3{,}065} = 0.368 \approx e^{-1}$, leaving roughly `1,127` training messages out of bag (`OOB`) for each tree. Meanwhile, default classification split selection tests only `mtry_def = 7` randomly chosen predictors out of `p = 57` at every internal split.
+A bootstrap sample leaves out any given email with probability 0.368, so about a third of the training emails are *out of bag* for each tree. Those left-out emails act as a small test set for that tree.
 
 ### Exercise 3
 
-Replace the code in that chunk so it prepares `spam_tr` (`test == 0`), `spam_te` (`test == 1`), numeric predictor matrices `x_tr` and `x_te`, and factor outcomes `y_tr` and `y_te` (`levels = c(0, 1)`, `labels = c("Email", "Spam")`), then fits three `200`-tree spam ensembles with no trailing printed output so subsequent chunks reuse them:
-
-- `rf_spam`: `set.seed(1505)` followed by `randomForest(x = x_tr, y = y_tr, xtest = x_te, ytest = y_te, ntree = 200, importance = TRUE)` (`mtry = 7`).
-- `bag_spam`: `set.seed(1505)` followed by `randomForest(x = x_tr, y = y_tr, xtest = x_te, ytest = y_te, mtry = 57, ntree = 200)`.
-- `xgb_spam`: `xgb.train()` on `xgb.DMatrix` training and test matrices (`nthread = 1`) using `xgb.params(objective = "binary:logistic", eval_metric = "error", max_depth = 3, learning_rate = 0.1, nthread = 1, seed = 1505)`, `nrounds = 200`, `evals = list(train = dtr, test = dte)`, and `verbose = 0`.
-
-Render.
+Replace the code in that chunk so that it splits the emails into training and test sets and fits three 200-tree models, each with seed 1505: a random forest `rf_spam` that records importance, a bagged forest `bag_spam` that tries all 57 predictors at every split, and a boosted model `xgb_spam` with depth-3 trees and a learning rate of 0.1. Have each track its test error. Print nothing. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -220,7 +214,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so it prepares spam_tr (test == 0), spam_te (test == 1), numeric predictor matrices x_tr and x_te, and factor outcomes y_tr and y_te (levels = c(0, 1), labels = c(\"Email\", \"Spam\")), then fits three 200-tree spam ensembles with no trailing printed output so subsequent chunks reuse them: rf_spam (set.seed(1505), default mtry = 7, ntree = 200, importance = TRUE, with xtest and ytest), bag_spam (set.seed(1505), mtry = 57, ntree = 200, with xtest and ytest), and xgb_spam (xgb.train with binary:logistic, eval_metric = \"error\", max_depth = 3, learning_rate = 0.1, nthread = 1, seed = 1505, nrounds = 200, evals = list(train = dtr, test = dte), verbose = 0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it splits the emails into training and test sets and fits three 200-tree models, each with seed 1505: a random forest rf_spam that records importance, a bagged forest bag_spam that tries all 57 predictors at every split, and a boosted model xgb_spam with depth-3 trees and a learning rate of 0.1. Have each track its test error. Print nothing. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -272,13 +266,15 @@ xgb_spam <- xgb.train(
 )
 ```
 
+The rest of this section uses these objects. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Passing `xtest` and `ytest` into `randomForest()` tallies cumulative majority-vote error on the `1,536` unseen messages after each tree `b = 1, ..., 200` without ever consulting test rows during tree growth. Setting `mtry = 57` reduces Algorithm 15.1 to pure bootstrap bagging because all `57` predictors compete at every split.
+When every split may choose from all 57 predictors, a random forest is just bagging. The default forest tries only 7 at each split, and that is what makes its trees differ from one another.
 
 ### Exercise 4
 
-Start a new working chunk below your ensemble chunk (leave the ensemble chunk above untouched so it does not refit on later edits). Extract `rf_spam$err.rate[, "OOB"]` and `rf_spam$test$err.rate[, "Test"]` across `trees = 1:200`, filter to `trees` in `c(1, 5, 10, 25, 50, 100, 150, 200)`, and display `trees`, `oob_error`, `test_error`, and `abs_gap` (`abs(oob_error - test_error)`), rounded to `4` decimal places. Render.
+Start a new working chunk below the model chunk. Make a table of the random forest's out-of-bag error and test error after 1, 5, 10, 25, 50, 100, 150, and 200 trees, with the gap between them. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -286,7 +282,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-4
 #| echo: false
 learnr2::question(
-  "Start a new working chunk below your ensemble chunk (leave the ensemble chunk above untouched). Extract rf_spam$err.rate[, \"OOB\"] and rf_spam$test$err.rate[, \"Test\"] across trees = 1:200, filter to trees in c(1, 5, 10, 25, 50, 100, 150, 200), and display trees, oob_error, test_error, and abs_gap (abs(oob_error - test_error)), rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new working chunk below the model chunk. Make a table of the random forest's out-of-bag error and test error after 1, 5, 10, 25, 50, 100, 150, and 200 trees, with the gap between them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -311,11 +307,11 @@ tibble(
 
 ###
 
-For each training email $z_i$, its `OOB` class vote averages only the roughly `74` trees (out of `200`) whose bootstrap sample excluded $z_i$, converging to $N$-fold cross-validation as $B$ grows without fitting separate folds. Both `oob_error` (`0.1030` down to `0.0529`) and `test_error` (`0.1133` down to `0.0462`) settle by `100` to `200` trees within an `abs_gap` of `0.0030` to `0.0070`, confirming Figure 15.4 of the chapter.
+Each email's out-of-bag vote comes only from the trees that never saw it, so out-of-bag error works like cross-validation without separate folds. By 200 trees it sits close to the test error, 0.0529 against 0.0462.
 
 ### Exercise 5
 
-Check whether `OOB` error also tracks asymmetric class errors (`"Email"` false positives versus `"Spam"` false negatives). Replace the code in that working chunk to combine `rf_spam$confusion` (`"OOB (Train)"`) and `rf_spam$test$confusion` (`"Held-Out Test"`) into a four-row tibble with `split`, `true_class`, integer `pred_email` and `pred_spam`, and `class_error` rounded to `4` decimal places. Render.
+Replace the code in that chunk with a table of the random forest's predictions for each true class, email and spam, both out of bag and on the test set, with the error rate for each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -323,7 +319,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-5
 #| echo: false
 learnr2::question(
-  "Check whether OOB error also tracks asymmetric class errors (\"Email\" false positives versus \"Spam\" false negatives). Replace the code in that working chunk to combine rf_spam$confusion (\"OOB (Train)\") and rf_spam$test$confusion (\"Held-Out Test\") into a four-row tibble with split, true_class, integer pred_email and pred_spam, and class_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of the random forest's predictions for each true class, email and spam, both out of bag and on the test set, with the error rate for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -351,11 +347,11 @@ bind_rows(
 
 ###
 
-Legitimate `"Email"` false-positive error is nearly identical out of bag (`61 / 1,847 = 0.0330`) and on the unseen test set (`31 / 941 = 0.0329`), while missed `"Spam"` false-negative error sits at `0.0829` (`OOB`) and `0.0672` (`Test`). Out-of-bag votes therefore audit class-conditional error rates accurately before touching any held-out benchmark.
+The error on real email is almost the same out of bag and on the test set, 0.0330 against 0.0329. Out-of-bag votes estimate the error for each class, not just the overall error, without touching the test set.
 
 ### Exercise 6
 
-Compare held-out test misclassification trajectories across `rf_spam` (`mtry = 7`), `bag_spam` (`mtry = 57`), and `xgb_spam` (`attr(xgb_spam, "evaluation_log")$test_error`). Replace the code in that working chunk to display `trees`, `rf_m7`, `bag_m57`, and `xgb_depth3` at `trees` in `c(10, 25, 50, 100, 150, 200)`, rounded to `4` decimal places. Render.
+Replace the code in that chunk with a table of test error for the random forest, bagging, and boosting after 10, 25, 50, 100, 150, and 200 trees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -363,7 +359,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-6
 #| echo: false
 learnr2::question(
-  "Compare held-out test misclassification trajectories across rf_spam (mtry = 7), bag_spam (mtry = 57), and xgb_spam (attr(xgb_spam, \"evaluation_log\")$test_error). Replace the code in that working chunk to display trees, rf_m7, bag_m57, and xgb_depth3 at trees in c(10, 25, 50, 100, 150, 200), rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of test error for the random forest, bagging, and boosting after 10, 25, 50, 100, 150, and 200 trees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -387,11 +383,11 @@ tibble(
 
 ###
 
-Random subspace selection (`rf_m7 = 0.0462` at `200` trees, or `71` errors) beats pure bagging (`bag_m57 = 0.0527`, `81` errors) at every checkpoint from `10` through `200` trees and slightly edges `200`-round depth-`3` boosting (`xgb_depth3 = 0.0482`, `74` errors). Because shrunk boosted stumps take smaller adaptive steps (`learning_rate = 0.1`), `xgb_depth3` starts higher at `10` trees (`0.0853`) and catches up gradually.
+The random forest beats bagging at every checkpoint, ending at 0.0462 test error against 0.0527. Boosting starts higher, because each of its small trees takes only a small step, and ends between them at 0.0482.
 
 ### Exercise 7
 
-Test paired test-email agreement between `rf_spam$test$predicted` and `bag_spam$test$predicted` against `y_te` using McNemar's discordant-pair test (cited on page `590` of the chapter). Replace the code in that working chunk to summarize `both_ok`, `rf_only` (only random forest right), `bag_only` (only bagging right), `both_err`, `rf_err_pct` and `bag_err_pct` (`2` decimals), and uncorrected `mcnemar_p` (`round(mcnemar.test(table(rf_ok, bag_ok), correct = FALSE)$p.value, 3)`). Render.
+Replace the code in that chunk with a comparison of the random forest and bagging on the same test emails: how many both get right, how many only one gets right, and a McNemar test of the difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -399,7 +395,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-7
 #| echo: false
 learnr2::question(
-  "Test paired test-email agreement between rf_spam$test$predicted and bag_spam$test$predicted against y_te using McNemar's discordant-pair test. Replace the code in that working chunk to summarize both_ok, rf_only (only random forest right), bag_only (only bagging right), both_err, rf_err_pct and bag_err_pct (2 decimals), and uncorrected mcnemar_p (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a comparison of the random forest and bagging on the same test emails: how many both get right, how many only one gets right, and a McNemar test of the difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -425,44 +421,19 @@ tibble(
 
 ###
 
-Both ensembles agree on `1,506` of the `1,536` test messages (`1,445` both right, `61` both wrong), while on the `30` discordant emails random forest wins `20` to `10` (`4.62%` versus `5.27%`, McNemar $\chi^2_1 = (20 - 10)^2 / 30 = 3.33$, `p = 0.068` at `200` trees and `< 0.05` at larger `B`). Paired evaluation cancels the `61` shared hard messages that naive two-sample standard errors would treat as independent noise.
+The two methods disagree on only 30 test emails, and the random forest gets 20 of them right. McNemar's test looks only at those disagreements, so the emails that both methods get right, or both get wrong, do not blur the comparison.
 
 ### Exercise 8
 
-In your own words, explain how a random forest computes out-of-bag (`OOB`) error without separate cross-validation folds and how `mtry = 7` compares with bagging (`mtry = 57`) on `spam.csv`.
+Replace the code in that chunk with a table of the 12 most important predictors in `rf_spam`, by both the permutation measure and the Gini measure. Show each measure as a percent of its largest value, with each predictor's rank under both. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: out-of-bag-tracking-and-variable-importance-on-spam-8
 #| echo: false
 learnr2::question(
-  "In your own words, explain how a random forest computes out-of-bag (OOB) error without separate cross-validation folds and how mtry = 7 compares with bagging (mtry = 57) on spam.csv.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-Each bootstrap sample omits roughly `36.8%` of training emails, so a random forest classifies every training message using majority vote across only the trees whose bootstrap sample left that message out, closely tracking held-out test error (`5.29%` OOB versus `4.62%` test at `200` trees) in a single fit. Restricting candidate splits to `mtry = 7` randomly chosen predictors beats pure bagging (`mtry = 57`), lowering test error from `5.27%` (`81` mistakes) to `4.62%` (`71` mistakes) and winning discordant test emails `20` to `10`.
-
-###
-
-Random forests also extract two distinct variable-importance measures during training: accumulated Gini impurity drops across internal splits (`MeanDecreaseGini`) and out-of-bag accuracy drops when a single predictor is randomly permuted (`MeanDecreaseAccuracy`).
-
-### Exercise 9
-
-Compare those two variable-importance criteria on `rf_spam` via `importance(rf_spam)` (reproducing Figure 15.5 of the chapter). Replace the code in that working chunk to rescale `MeanDecreaseAccuracy` (`perm_pct`) and `MeanDecreaseGini` (`gini_pct`) to `0`–`100` percentages of each column's maximum, compute `perm_rank` and `gini_rank` (`1` = most important), and display the top `12` features ordered by `perm_rank` (`1` decimal place on percentages). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-9
-#| echo: false
-learnr2::question(
-  "Compare the two variable-importance criteria on rf_spam via importance(rf_spam). Replace the code in that working chunk to rescale MeanDecreaseAccuracy (perm_pct) and MeanDecreaseGini (gini_pct) to 0-100 percentages of each column's maximum, compute perm_rank and gini_rank (1 = most important), and display the top 12 features ordered by perm_rank (1 decimal place on percentages). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of the 12 most important predictors in rf_spam, by both the permutation measure and the Gini measure. Show each measure as a percent of its largest value, with each predictor's rank under both. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -471,7 +442,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-9-answer
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-8-answer
 #| echo: true
 importance(rf_spam) |>
   as_tibble(rownames = "feature") |>
@@ -488,19 +459,19 @@ importance(rf_spam) |>
 
 ###
 
-Both criteria place `charExclamation` (`!`) first (`100.0%`), alongside `remove`, `free`, `charDollar` (`\$`), `capitalAve`, `hp`, and `capitalLong`, yet workplace and academic cues like `george` (`74.1%` permutation versus `26.4%` Gini) and `edu` (`73.5%` versus `17.0%`) score dramatically higher under OOB permutation. Permuting $X_j$ in OOB rows voids $X_j$'s contribution inside already-grown trees — analogous to setting $\hat{\beta}_j = 0$ without refitting (`Exercise 15.7`) rather than refitting without $X_j$, where correlated surrogates could substitute.
+*Permutation importance* shuffles one predictor in the out-of-bag emails and measures how much accuracy falls, while *Gini importance* adds up how much that predictor's splits purify the nodes. Both put `charExclamation` first, but permutation gives `george` 74.1% of the top score against 26.4% under Gini.
 
-### Exercise 10
+### Exercise 9
 
-Quantify across all `57` spam predictors how much more evenly OOB permutation distributes credit than Gini split-improvement. Replace the code in that working chunk to compute a two-row summary (`criterion` = `"OOB Permutation"` versus `"Gini Impurity"`) reporting `median_pct`, `iqr_pct`, `n_above_20` (features exceeding `20%` of the maximum), `min_pct` (`1` decimal place), and overall `spearman_r` (`3` decimals) between the two rankings. Render.
+Replace the code in that chunk with a two-row summary, one row per importance measure, of how each spreads its credit across all 57 predictors, including how many score above 20% of the top score. Add the rank correlation between the two measures. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-10
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-9
 #| echo: false
 learnr2::question(
-  "Quantify across all 57 spam predictors how much more evenly OOB permutation distributes credit than Gini split-improvement. Replace the code in that working chunk to compute a two-row summary (criterion = \"OOB Permutation\" versus \"Gini Impurity\") reporting median_pct, iqr_pct, n_above_20 (features exceeding 20% of the maximum), min_pct (1 decimal place), and overall spearman_r (3 decimals) between the two rankings. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a two-row summary, one row per importance measure, of how each spreads its credit across all 57 predictors, including how many score above 20% of the top score. Add the rank correlation between the two measures. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -509,7 +480,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-10-answer
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-9-answer
 #| echo: true
 imp_all <- importance(rf_spam) |>
   as_tibble(rownames = "feature") |>
@@ -534,19 +505,19 @@ imp_all |>
 
 ###
 
-Although the two orderings agree closely (`spearman_r = 0.931`), `Gini Impurity` concentrates heavily on a handful of dominant splits (`median_pct = 5.0%`, only `14` of `57` features above `20%`), whereas `OOB Permutation` gives substantial credit across the feature set (`median_pct = 30.9%`, `47` of `57` features above `20%`). Unlike deterministic boosting — which ignores several weak spam tokens completely — random `mtry = 7` sampling forces secondary predictors into trees across the ensemble.
+The two measures rank the predictors in nearly the same order, but Gini piles its credit on a few of them. Only 14 predictors score above 20% under Gini, against 47 under permutation.
 
-### Exercise 11
+### Exercise 10
 
-Make a rough line chart in that working chunk comparing cumulative misclassification trajectories from `5` to `200` trees (`trees >= 5` so single-tree startup noise does not flatten the vertical scale) across four series: `"Random Forest (OOB)"`, `"Random Forest (Test)"`, `"Bagging (Test)"`, and `"Gradient Boosting (Test)"`. Render.
+Replace the code in that chunk with a line chart of error against the number of trees, from 5 to 200. Show four lines: the random forest's out-of-bag and test error, and the test error of bagging and of boosting. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-11
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-10
 #| echo: false
 learnr2::question(
-  "Make a rough line chart in that working chunk comparing cumulative misclassification trajectories from 5 to 200 trees (trees >= 5) across four series: \"Random Forest (OOB)\", \"Random Forest (Test)\", \"Bagging (Test)\", and \"Gradient Boosting (Test)\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a line chart of error against the number of trees, from 5 to 200. Show four lines: the random forest's out-of-bag and test error, and the test error of bagging and of boosting. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -557,7 +528,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-11-answer
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-10-answer
 #| echo: true
 #| fig-alt: "Line chart of misclassification error from 5 to 200 trees across four curves on the spam dataset: Bagging (Test), Gradient Boosting (Test), Random Forest (OOB), and Random Forest (Test). Gradient Boosting starts highest near 0.11 at 5 trees and falls below 0.05 by 200 trees, while Random Forest (Test) stays lowest near 0.046 and Random Forest (OOB) tracks just above 0.05."
 xgb_eval <- as_tibble(attr(xgb_spam, "evaluation_log"))
@@ -576,19 +547,19 @@ tibble(
 
 ###
 
-Combining Figures 15.1 and 15.4 onto one canvas exposes two dynamics at once: random forest error stabilizes rapidly by `100` to `150` trees (with `OOB` running half a percentage point above held-out `Test`), whereas shrunk depth-`3` gradient boosting descends more slowly and steadily across all `200` rounds.
+The random forest settles by about 100 to 150 trees, with its out-of-bag error a little above its test error. Boosting falls more slowly and keeps improving through all 200 rounds.
 
-### Exercise 12
+### Exercise 11
 
-Polish that trajectory chart into a publication-ready graphic. Encode learner (`"Random Forest (m = 7)"`, `"Gradient Boosting (depth = 3)"`, `"Bagging (m = 57)"`) with color and evaluation split (`"Held-Out Test"`, `"Out-of-Bag (Train)"`) with `linetype`, format the vertical axis with `scales::label_percent(accuracy = 0.1)`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the `200`-tree error rates (`4.62%` test and `5.29%` OOB for random forest, `4.82%` for boosting, `5.27%` for bagging), clear axis labels, and a source caption. Render.
+Improve the chart. Color the lines by method, use the line type to tell out-of-bag error from test error, show error as a percent, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-12
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-11
 #| echo: false
 learnr2::question(
-  "Polish that trajectory chart into a publication-ready graphic. Encode learner (\"Random Forest (m = 7)\", \"Gradient Boosting (depth = 3)\", \"Bagging (m = 57)\") with color and evaluation split (\"Held-Out Test\", \"Out-of-Bag (Train)\") with linetype, format the vertical axis with scales::label_percent(accuracy = 0.1), apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the 200-tree error rates (4.62% test and 5.29% OOB for random forest, 4.82% for boosting, 5.27% for bagging), clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the chart. Color the lines by method, use the line type to tell out-of-bag error from test error, show error as a percent, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -599,7 +570,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-12-answer
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-11-answer
 #| echo: true
 #| fig-alt: "Line chart of misclassification error (%) from 5 to 200 trees on the HP Labs Spambase dataset comparing Random Forest (m = 7), Gradient Boosting (depth = 3), and Bagging (m = 57) across Held-Out Test (solid) and Out-of-Bag Train (dashed) splits. At 200 trees, Random Forest reaches 4.62% test error (5.29% OOB), edging Gradient Boosting (4.82%) and Bagging (5.27%)."
 xgb_eval <- as_tibble(attr(xgb_spam, "evaluation_log"))
@@ -658,14 +629,14 @@ bind_rows(
 
 ###
 
-Notice the tiny discrete vertical steps along the solid test curves: across `1,536` test messages, flipping a single email's classification shifts error by $1 / 1{,}536 \approx 0.065$ percentage points. Unlike unregularized boosting at very high round counts, adding more random-forest trees converges smoothly toward $E_{\Theta \mid Z}[T(x, \Theta)]$ without diverging.
+The random forest's curves level off and stay flat. Adding more trees only steadies a forest's average vote, so a forest does not overfit as trees are added.
 
-### Exercise 13
+### Exercise 12
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-13
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-12
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -679,13 +650,13 @@ learnr2::question(
 
 ###
 
-The line chart tracks email spam misclassification error from `5` to `200` trees across `3,065` training and `1,536` held-out test messages for random forest (`m = 7`), depth-`3` gradient boosting, and bagging (`m = 57`). Random forest stabilizes rapidly near `100` trees and finishes lowest at `4.62%` test error (with dashed out-of-bag error tracking closely at `5.29%`), ahead of gradient boosting at `4.82%` and bagging at `5.27%`.
+The chart shows spam error falling as trees are added, for a random forest, boosting, and bagging. At 200 trees the random forest has the lowest test error, 4.62%, ahead of boosting at 4.82% and bagging at 5.27%.
 
 ###
 
-Random forests can also tally an $N \times N$ *proximity matrix* counting how often pairs of `OOB` observations land in the same terminal leaf, though multidimensional scaling plots of that matrix typically form generic class-arm stars regardless of the underlying geometry (Section 15.3.3).
+A random forest can also count how often each pair of out-of-bag emails lands in the same leaf. The chapter warns that plots of these *proximities* tend to look alike, a star with one arm per class, whatever the data.
 
-### Exercise 14
+### Exercise 13
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -696,7 +667,7 @@ Add spam random forest and OOB analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: out-of-bag-tracking-and-variable-importance-on-spam-14
+#| label: out-of-bag-tracking-and-variable-importance-on-spam-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add spam random forest and OOB analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -715,15 +686,15 @@ b4e8c1a Add spam random forest and OOB analysis
 
 ###
 
-Understanding *why* `mtry = 7` beats `mtry = 57` on `spam.csv` — and *when* small `mtry` breaks down — requires examining Section 15.4's variance formula and sparse-signal noise dilution.
+The number of predictors tried at each split, `mtry`, is the main setting of a random forest. Out-of-bag error offers a way to tune it without touching the test set.
 
 ## Tree de-correlation and noise dilution
 
-When $B$ identically distributed tree predictions $T_b(x)$ each have variance $\sigma^2$ and pairwise correlation $\rho$, the ensemble average has variance $\rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2$ (Equation 15.1). This section measures empirical inter-tree correlation across `mtry` and `nodesize`, then tests Figure 15.7's failure mode where dozens of pure Gaussian noise columns starve small-`mtry` splits of sparse signal features.
+The trees in a forest are correlated, and that correlation limits how much averaging them can help. This section measures the correlation in simulations, then shows how noise predictors can starve a forest's splits of signal.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that evaluates the theoretical variance multiplier $\rho + \frac{1 - \rho}{B}$ from Equation (15.1) across pairwise correlation `rho` in `c(0, 0.05, 0.20, 0.50, 0.80)` and ensemble size `B` in `c(1, 10, 50, 200, 10000)`, rounded to `3` decimal places and pivoted wide into columns `B_1` through `B_10000`. Render.
+Start a new chunk with a table of the variance of an average of B trees, as a multiple of one tree's variance. Use pairwise correlations of 0, 0.05, 0.20, 0.50, and 0.80 as rows and B of 1, 10, 50, 200, and 10,000 as columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -731,7 +702,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that evaluates the theoretical variance multiplier rho + (1 - rho) / B from Equation (15.1) across pairwise correlation rho in c(0, 0.05, 0.20, 0.50, 0.80) and ensemble size B in c(1, 10, 50, 200, 10000), rounded to 3 decimal places and pivoted wide into columns B_1 through B_10000. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk with a table of the variance of an average of B trees, as a multiple of one tree's variance. Use pairwise correlations of 0, 0.05, 0.20, 0.50, and 0.80 as rows and B of 1, 10, 50, 200, and 10,000 as columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -752,11 +723,11 @@ expand_grid(
 
 ###
 
-As $B \to \infty$, the $\frac{1 - \rho}{B}$ term disappears and the variance ratio hits an unbreakable floor equal to $\rho$: averaging `10,000` trees cuts single-tree variance `20`-fold when $\rho = 0.05$ (`0.050`), versus barely `20%` when $\rho = 0.80$ (`0.800`). For a linear statistic like the sample mean $\bar{x}$, two bootstrap resamples have correlation $\rho = \frac{N}{2N - 1} \approx 0.50$ and single-draw variance $\approx \frac{2\sigma^2}{N}$, so bagging leaves $\text{Var}(\bar{x}_{\text{bag}}) \approx 0.50 \cdot \frac{2\sigma^2}{N} = \frac{\sigma^2}{N}$ completely unchanged (Exercise 15.4).
+However many trees you average, the variance never falls below the correlation between them. With a correlation of 0.80, even 10,000 trees keep 0.800 of one tree's variance.
 
 ### Exercise 2
 
-Measure empirical inter-tree de-correlation across `mtry` on Equation (15.8)'s additive Gaussian regression model $Y = \frac{1}{\sqrt{25}}\sum_{j=1}^{25} X_j + \varepsilon$ with independent standard normal $X_{ij}$ and $\varepsilon_i$. Replace the code in that chunk to set `set.seed(1505)`, generate `200` training rows (`X_reg_tr`, `y_reg_tr`) and `400` evaluation rows (`X_reg_ev`, `f_reg_ev`, `y_reg_ev`) across `25` predictors, fit `80`-tree regression forests (`nodesize = 5`) for `mtry` in `c(1, 2, 4, 8, 15, 25)` (each preceded by `set.seed(1505)`), extract individual tree predictions via `predict(fit, X_reg_ev, predict.all = TRUE)$individual`, and display `mtry`, `rho_hat` (mean upper-triangle correlation among the `80` tree columns), `eq15_1_mult` (`rho_hat + (1 - rho_hat) / 80`), `tree_mse`, `forest_mse`, and noiseless `signal_mse` ($\text{mean}((\hat{f}(x) - f(x))^2)$), rounded to `3` decimal places. Render.
+Replace the code in that chunk with a simulation, using seed 1505. Draw 200 training and 400 evaluation rows in which the outcome is the sum of 25 standard normal predictors, divided by 5, plus standard normal noise. For 80-tree forests with `mtry` of 1, 2, 4, 8, 15, and 25, report the correlation between trees and the error of one tree and of the forest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -764,7 +735,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-2
 #| echo: false
 learnr2::question(
-  "Measure empirical inter-tree de-correlation across mtry on Equation (15.8)'s additive Gaussian regression model Y = (1 / sqrt(25)) * sum(X_j) + eps. Replace the code in that chunk to set set.seed(1505), generate 200 training rows and 400 evaluation rows across 25 standard normal predictors with unit normal noise, fit 80-tree regression forests (nodesize = 5) for mtry in c(1, 2, 4, 8, 15, 25) (each preceded by set.seed(1505)), extract individual tree predictions via predict(fit, X_reg_ev, predict.all = TRUE)$individual, and display mtry, rho_hat, eq15_1_mult, tree_mse, forest_mse, and signal_mse rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a simulation, using seed 1505. Draw 200 training and 400 evaluation rows in which the outcome is the sum of 25 standard normal predictors, divided by 5, plus standard normal noise. For 80-tree forests with mtry of 1, 2, 4, 8, 15, and 25, report the correlation between trees and the error of one tree and of the forest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -804,11 +775,11 @@ map_dfr(c(1, 2, 4, 8, 15, 25), \(m) {
 
 ###
 
-Lowering `mtry` from `25` (bagging) down to `1` cuts empirical inter-tree prediction correlation `rho_hat` nearly fourfold from `0.146` to `0.039`, while single-tree error `tree_mse` stays flat between `3.32` and `3.48`! Ensemble `signal_mse` traces Figure 15.10's bias-variance U-shape, dipping from `0.586` at bagging (`mtry = 25`) to `0.554`–`0.559` at `mtry = 8`–`15` (near the regression default $\lfloor 25 / 3 \rfloor = 8$) before climbing to `0.612` at `mtry = 1` as extreme split restriction inflates bias.
+Trying fewer predictors at each split cuts the correlation between trees from 0.146 to 0.039, while the error of a single tree barely changes. Lower correlation is what lets the average of the trees beat any one of them.
 
 ### Exercise 3
 
-Test Figure 15.8's tree-depth question on that exact `25`-feature dataset: do shallower trees (`nodesize` control) improve random forest regression? Replace the matrix-loop in that chunk so it keeps the identical `set.seed(1505)` data draw above and fits `80`-tree forests at `mtry = 8` across `nodesize` in `c(1, 5, 15, 30, 50)`, displaying `nodesize`, `rho_hat`, `tree_mse`, `signal_mse`, and `forest_mse` rounded to `3` decimal places. Render.
+Keep the same simulated data, and change the code so that it fits 80-tree forests with `mtry` of 8 and minimum leaf sizes of 1, 5, 15, 30, and 50, reporting the same measures. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -816,7 +787,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-3
 #| echo: false
 learnr2::question(
-  "Test Figure 15.8's tree-depth question on that exact 25-feature dataset. Keep the identical set.seed(1505) data draw and fit 80-tree forests at mtry = 8 across nodesize in c(1, 5, 15, 30, 50), displaying nodesize, rho_hat, tree_mse, signal_mse, and forest_mse rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep the same simulated data, and change the code so that it fits 80-tree forests with mtry of 8 and minimum leaf sizes of 1, 5, 15, 30, and 50, reporting the same measures. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -854,11 +825,11 @@ map_dfr(c(1, 5, 15, 30, 50), \(ns) {
 
 ###
 
-Although pruning individual trees via `nodesize = 50` cuts single-tree `tree_mse` from `3.42` down to `2.47`, those shallow trees carry higher bias and higher correlation (`rho_hat = 0.152` versus `0.104`), raising ensemble `forest_mse` from `1.51`–`1.52` (`nodesize = 1` or `5`) to `1.62`! Growing deep, low-bias trees (`nodesize = 5` default) works because ensemble averaging cancels within-sample variance while acting like an adaptive $k$-nearest-neighbor kernel (Section 15.4.3).
+Large leaves make shallow trees with lower error one at a time, but the forest gets worse, with error rising from about 1.51 to 1.62. Averaging cancels much of the variance of deep trees, so their low bias wins.
 
 ### Exercise 4
 
-Now turn to Figure 15.7's sparse-signal regime, where only `s = 2` predictors carry true signal alongside `q_noise` in `c(5, 25, 50, 100, 150)` pure noise predictors (`p_total = 2 + q_noise`). Replace the code in that chunk to compute the exact hypergeometric probability $1 - \binom{q}{m} / \binom{2 + q}{m}$ (`1 - dhyper(0, 2, q_noise, m)`) that at least one signal feature enters the candidate split set under `m = 2` (`prob_m2`), default `m_sqrt = floor(sqrt(p_total))` (`prob_sqrt`), and wider `m_wide = pmin(p_total, 20L)` (`prob_wide`), rounded to `2` decimal places. Render.
+Suppose 2 predictors carry signal and 5, 25, 50, 100, or 150 are pure noise. Replace the code in that chunk with a table of the chance that a split's random set of candidates includes a signal predictor, for `mtry` of 2, the default, and up to 20. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -866,7 +837,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-4
 #| echo: false
 learnr2::question(
-  "Turn to Figure 15.7's sparse-signal regime, where only s = 2 predictors carry true signal alongside q_noise in c(5, 25, 50, 100, 150) pure noise predictors (p_total = 2 + q_noise). Replace the code in that chunk to compute the exact hypergeometric probability 1 - dhyper(0, 2, q_noise, m) that at least one signal feature enters the candidate split set under m = 2 (prob_m2), default m_sqrt = floor(sqrt(p_total)) (prob_sqrt), and wider m_wide = pmin(p_total, 20L) (prob_wide), rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose 2 predictors carry signal and 5, 25, 50, 100, or 150 are pure noise. Replace the code in that chunk with a table of the chance that a split's random set of candidates includes a signal predictor, for mtry of 2, the default, and up to 20. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -890,17 +861,17 @@ tibble(q_noise = c(5, 25, 50, 100, 150)) |>
 
 ###
 
-`prob_sqrt` matches the five split-selection probabilities printed across the top of Figure 15.7, falling from `0.52` at `q_noise = 5` and `0.34` at `q_noise = 25` down to `0.15` at `q_noise = 150`: with `2` signal variables and `150` noise variables, `85%` of splits under default `m_sqrt = 12` and `97%` of splits under `m = 2` (`prob_m2 = 0.03`) contain zero relevant predictors and partition purely on Gaussian noise!
+With 150 noise predictors, a split in the default forest has only a 0.15 chance of seeing a signal predictor. The other 85% of its splits must divide the data on noise.
 
 ### Exercise 5
 
-In your own words, state what Equation (15.1) shows about pairwise tree correlation $\rho$ as ensemble size $B$ grows, and why adding many irrelevant noise features hurts small-`mtry` random forests at each split.
+In your own words, what happens at most splits when only 2 predictors carry signal and 150 are noise?
 
 ```{r}
 #| label: tree-de-correlation-and-noise-dilution-5
 #| echo: false
 learnr2::question(
-  "In your own words, state what Equation (15.1) shows about pairwise tree correlation rho as ensemble size B grows, and why adding many irrelevant noise features hurts small-mtry random forests at each split.",
+  "In your own words, what happens at most splits when only 2 predictors carry signal and 150 are noise?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -911,22 +882,15 @@ learnr2::question(
 
 ###
 
-Under Equation (15.1), ensemble variance equals $\rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2$, so as the number of trees $B$ grows large the second term vanishes and variance cannot drop below $\rho\sigma^2$, making lower inter-tree correlation $\rho$ essential. However, when only `2` features carry real signal among `150` irrelevant noise columns, small `mtry` (`2` or $\lfloor\sqrt{p}\rfloor = 12$) has only a `3%` to `15%` chance of drawing even one relevant feature at a split, forcing trees to split on pure noise.
+Each split chooses from a small random set of predictors, and that set usually holds no signal predictor. So most splits divide the data on noise.
 
 ###
 
-Gradient boosting avoids that split-sampling bottleneck because every weak learner deterministically scans all $p = 2 + q$ features for the single sharpest loss reduction.
+Boosting does not have this problem, because each of its trees considers every predictor at every split.
 
 ### Exercise 6
 
-Replace the code in that chunk to run and store the sparse-signal noise-dilution simulation as `noise_sim` (with no trailing print so subsequent chunks reuse it). Under `set.seed(1505)`, simulate `300` training and `500` test observations (matching Figure 15.7's sample sizes) with `2` standard normal signal columns (`S_tr`, `S_te`), `150` independent standard normal noise columns (`N_tr`, `N_te`), and binary outcome $Y \sim \text{Bernoulli}(0.90)$ when $S_1 + S_2 > 0$ else $\text{Bernoulli}(0.10)$ (`10%` Bayes error). Across `q` in `c(5, 25, 50, 100, 150)`, append the first `q` noise columns and fit four `60`-tree classifiers (`set.seed(1505)` before each):
-
-- `"rf_m2"`: `randomForest(..., mtry = 2L, ntree = 60)`
-- `"rf_sqrt"`: `randomForest(..., mtry = floor(sqrt(p_tot)), ntree = 60)`
-- `"rf_m20"`: `randomForest(..., mtry = min(p_tot, 20L), ntree = 60)`
-- `"xgb_d2"`: `xgb.train()` with `objective = "binary:logistic"`, `max_depth = 2`, `learning_rate = 0.08`, `nthread = 1`, `seed = 1505`, `nrounds = 60`, `verbose = 0`.
-
-For each row, store `q_noise`, `p_total`, `prob_sqrt`, `method`, held-out `test_error`, and `vote_rho` (mean upper-triangle correlation across non-constant `0/1` columns of `predict(fit, xte_q, predict.all = TRUE)$individual` for the three forests, `NA_real_` for `"xgb_d2"`). Render.
+Replace the code in that chunk with a simulation saved as `noise_sim`, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with `mtry` of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -934,7 +898,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to run and store the sparse-signal noise-dilution simulation as noise_sim (with no trailing print so subsequent chunks reuse it). Under set.seed(1505), simulate 300 training and 500 test observations with 2 standard normal signal columns, 150 standard normal noise columns, and binary outcome probability 0.90 when S1 + S2 > 0 else 0.10. Across q in c(5, 25, 50, 100, 150), fit 60-tree classifiers rf_m2 (mtry = 2), rf_sqrt (mtry = floor(sqrt(p_tot))), rf_m20 (mtry = min(p_tot, 20L)), and xgb_d2 (max_depth = 2, learning_rate = 0.08, nrounds = 60, seed = 1505), storing q_noise, p_total, prob_sqrt, method, test_error, and vote_rho. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a simulation saved as noise_sim, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with mtry of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1014,13 +978,15 @@ noise_sim <- map_dfr(c(5, 25, 50, 100, 150), \(q) {
 })
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Because $\Pr(Y = 1 \mid S_1 + S_2 > 0) = 0.90$ and $\Pr(Y = 1 \mid S_1 + S_2 \le 0) = 0.10$ symmetrically around zero, the oracle Bayes classifier predicts `1` whenever $S_1 + S_2 > 0$ and incurs an exact irreducible Bayes misclassification rate of `0.100` (`10%`) regardless of how many noise columns are appended.
+The outcome is 1 with probability 0.9 when the two signals sum above zero, and 0.1 otherwise. So even the true rule is wrong 10% of the time, and that *Bayes error* is a floor no method can beat.
 
 ### Exercise 7
 
-Start a new working chunk below `noise_sim` (leave the `noise_sim` chunk above untouched). Display a five-row wide comparison table from `noise_sim` with `q_noise`, `p_total`, `prob_sqrt` (`2` decimals), and `test_error` (`3` decimals) for `rf_m2`, `rf_sqrt`, `rf_m20`, and `xgb_d2`. Render.
+Start a new working chunk below the `noise_sim` chunk. Make a table from `noise_sim` with one row per number of noise predictors and one column of test error for each method. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1028,7 +994,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-7
 #| echo: false
 learnr2::question(
-  "Start a new working chunk below noise_sim (leave the noise_sim chunk above untouched). Display a five-row wide comparison table from noise_sim with q_noise, p_total, prob_sqrt (2 decimals), and test_error (3 decimals) for rf_m2, rf_sqrt, rf_m20, and xgb_d2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new working chunk below the noise_sim chunk. Make a table from noise_sim with one row per number of noise predictors and one column of test error for each method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1050,11 +1016,11 @@ noise_sim |>
 
 ###
 
-At `q_noise = 5`, all four ensembles cluster tightly between `0.172` and `0.188`. As `q_noise` climbs to `150`, `rf_m2` deteriorates nearly to coin-flipping (`0.352`) and default `rf_sqrt` rises to `0.272` (`+8.8` percentage points), whereas wider `rf_m20` (`0.230`) and deterministic `xgb_d2` (`0.198`) resist noise dilution!
+With 150 noise predictors, the forest with `mtry` of 2 rises to 0.352 test error, while boosting holds at 0.198. Trying more predictors at each split keeps a forest closer to boosting.
 
 ### Exercise 8
 
-Inspect `vote_rho` across `q_noise` in that working chunk to see *why* smaller correlation alone is not an unconditional virtue. Replace the code in that working chunk to filter `noise_sim` to non-missing `vote_rho`, round `vote_rho` to `3` decimal places, and pivot wide across `rf_m2`, `rf_sqrt`, and `rf_m20`. Render.
+Replace the code in that chunk with a table of the correlation between trees for each of the three forests, with one row per number of noise predictors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1062,7 +1028,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-8
 #| echo: false
 learnr2::question(
-  "Inspect vote_rho across q_noise in that working chunk. Replace the code in that working chunk to filter noise_sim to non-missing vote_rho, round vote_rho to 3 decimal places, and pivot wide across rf_m2, rf_sqrt, and rf_m20. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a table of the correlation between trees for each of the three forests, with one row per number of noise predictors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1082,11 +1048,11 @@ noise_sim |>
 
 ###
 
-At `q_noise = 150`, pairwise tree vote correlation collapses to `0.007` for `rf_m2` and `0.033` for `rf_sqrt` compared with `0.072` for `rf_m20`. That near-zero correlation is *noise-induced de-correlation*: trees disagree because `85%` to `97%` of their splits partition independent noise columns, inflating single-tree bias and destroying majority-vote accuracy (`mtry` is therefore a genuine tuning parameter whenever relevant features are sparse).
+With 150 noise predictors, the trees of the forest with `mtry` of 2 are almost uncorrelated, at 0.007. They disagree because they split on unrelated noise, so here low correlation comes with high error.
 
 ### Exercise 9
 
-Make a rough line-and-point plot in that working chunk from `noise_sim` plotting `test_error` against `q_noise` colored by `method`, with a dashed horizontal reference line at the `0.10` Bayes error rate. Render.
+Replace the code in that chunk with a plot of test error against the number of noise predictors, with one line for each method and a dashed line at the 0.10 Bayes error. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1094,7 +1060,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: tree-de-correlation-and-noise-dilution-9
 #| echo: false
 learnr2::question(
-  "Make a rough line-and-point plot in that working chunk from noise_sim plotting test_error against q_noise colored by method, with a dashed horizontal reference line at the 0.10 Bayes error rate. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code in that chunk with a plot of test error against the number of noise predictors, with one line for each method and a dashed line at the 0.10 Bayes error. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1117,11 +1083,11 @@ noise_sim |>
 
 ###
 
-Plotting all four curves above the `0.10` Bayes floor makes the fan-out across `q_noise` unmistakable: all learners start together near `18%` at `q = 5`, then diverge sharply in exact inverse order of how reliably each split sees the `2` true signal columns.
+All four methods start near 18% error with 5 noise predictors. They then spread apart in the order of how often their splits see a signal predictor.
 
 ### Exercise 10
 
-Polish that noise-dilution figure into a publication-ready graphic. Relabel the four methods `"Random Forest (small m = 2)"`, `"Random Forest (default m = floor(sqrt(p)))"`, `"Random Forest (wider m = min(p, 20))"`, and `"Gradient Boosting (depth = 2)"`, format the vertical axis with `scales::label_percent(accuracy = 1)` from `10%` to `40%`, set horizontal breaks at `c(5, 25, 50, 100, 150)`, label the `10%` dashed Bayes error line, apply `theme_minimal()` with a two-column legend on top, and add a title, a takeaway subtitle citing the `q = 150` test errors (`35.2%`, `27.2%`, `23.0%`, and `19.8%`) and `15%` default split-selection probability, clear axis labels, and a caption. Render.
+Improve the plot. Give the methods readable names, show error as a percent from 10% to 40%, mark the five noise counts on the x-axis, label the Bayes error line, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1129,7 +1095,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: tree-de-correlation-and-noise-dilution-10
 #| echo: false
 learnr2::question(
-  "Polish that noise-dilution figure into a publication-ready graphic. Relabel the four methods \"Random Forest (small m = 2)\", \"Random Forest (default m = floor(sqrt(p)))\", \"Random Forest (wider m = min(p, 20))\", and \"Gradient Boosting (depth = 2)\", format the vertical axis with scales::label_percent(accuracy = 1) from 10% to 40%, set horizontal breaks at c(5, 25, 50, 100, 150), label the 10% dashed Bayes error line, apply theme_minimal() with a two-column legend on top, and add a title, a takeaway subtitle citing the q = 150 test errors (35.2%, 27.2%, 23.0%, and 19.8%) and 15% default split-selection probability, clear axis labels, and a caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Give the methods readable names, show error as a percent from 10% to 40%, mark the five noise counts on the x-axis, label the Bayes error line, and put the legend on top. Add a title, axis labels, a subtitle that states the main finding, and a caption. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1186,7 +1152,7 @@ noise_sim |>
 
 ###
 
-When relevant features are plentiful (for instance, `6` relevant variables alongside `100` noise variables, where $1 - \binom{100}{10} / \binom{106}{10} = 0.46$), default `mtry = floor(sqrt(p))` regains resilience because nearly half of all splits see true signal again. Tuning `mtry` upward via out-of-bag error directly diagnoses sparse-signal dilution without touching test data.
+More signal predictors help the default forest again. With 6 signal predictors among 100 noise predictors, a split has a 0.46 chance of seeing at least one.
 
 ### Exercise 11
 
@@ -1207,17 +1173,17 @@ learnr2::question(
 
 ###
 
-The line-and-point chart plots held-out test misclassification error across `5`, `25`, `50`, `100`, and `150` irrelevant Gaussian noise features added to `2` true signal features, above a dashed `10%` Bayes error baseline. All four classifiers start near `17%` to `19%` error at `5` noise features, but by `150` noise features small-subset random forests degrade sharply to `35.2%` (`m = 2`) and `27.2%` (default $\lfloor\sqrt{p}\rfloor$), whereas wider `m = min(p, 20)` random forests (`23.0%`) and depth-`2` gradient boosting (`19.8%`) stay much closer to the `10%` floor.
+The chart shows test error rising as noise predictors are added to 2 signal predictors. With 150 noise predictors, the forests that try 2 or the default number of predictors reach 35.2% and 27.2%, while the wider forest stays at 23.0% and boosting at 19.8%.
 
 ###
 
-Chapter 16 generalizes this spectrum from randomized parallel committees (**randomForest**) and sequential boosted trees (**xgboost**) to explicit regularized linear combinations of large rule and basis ensembles (*importance sampled learning ensembles*).
+Boosting and random forests both combine many trees. A forest grows its trees independently and averages them, while boosting grows them one after another, each correcting the ones before.
 
 ## Summary
 
-This tutorial covered Chapter 15: Random Forests from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how random split-variable subsets de-correlate bootstrap-aggregated decision trees, monitor generalization error on the fly with out-of-bag (`OOB`) predictions, contrast permutation and Gini variable importance across `4,601` emails, and respond when sparse signal features compete against pure Gaussian noise.
+This tutorial covered Chapter 15: Random Forests from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You fit a random forest to spam emails, checked its out-of-bag error against a test set, compared it with bagging and boosting, and saw how noise predictors can starve its splits of signal.
 
-For foundational primary papers behind the methods explored here, read Leo Breiman's [*Random Forests*](https://doi.org/10.1023/A:1010933404324) (`2001`) and [*Bagging Predictors*](https://doi.org/10.1007/BF00058655) (`1996`) in *Machine Learning*.
+Leo Breiman introduced both methods, in [*Random Forests*](https://doi.org/10.1023/A:1010933404324) (2001) and [*Bagging Predictors*](https://doi.org/10.1007/BF00058655) (1996), in the journal *Machine Learning*.
 
 ### Exercise 1
 
@@ -1241,7 +1207,7 @@ Your answer should look like `https://github.com/your-github-username/random-for
 
 ###
 
-Your finished Quarto analysis pairs Hewlett-Packard Labs' `4,601`-email benchmark (`4.62%` test error and `5.29%` OOB error at `200` trees with `mtry = 7`, versus `5.27%` for `mtry = 57` bagging) with a sparse-signal noise-dilution study showing why `mtry` must grow when relevant predictors are rare.
+Your analysis shows a random forest reaching 4.62% test error on the spam emails, ahead of bagging at 5.27%. It also shows why `mtry` must grow when signal predictors are rare.
 
 ### Exercise 2
 
@@ -1269,7 +1235,7 @@ Your answer should look like `https://your-github-username.github.io/random-fore
 
 ###
 
-De-correlating high-variance, low-bias learners through split randomization explains both random forests' strong off-the-shelf accuracy and their main vulnerability when vast blocks of uninformative features crowd out sparse true signal.
+Making the trees less alike is what gives random forests their accuracy. Their main weakness is that many noise predictors can crowd the signal out of their splits.
 
 ## Your Answers
 

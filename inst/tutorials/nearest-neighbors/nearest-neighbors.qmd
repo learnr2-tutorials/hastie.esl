@@ -47,7 +47,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 13: Prototype Methods and Nearest-Neighbors from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how K-means codebooks, Kohonen's learning vector quantization, and $k$-nearest-neighbor rules partition feature space on a two-class Gaussian mixture and how discriminant subspace projections counter high-dimensional distance bias across `990` spoken vowel utterances. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 13: Prototype Methods and Nearest-Neighbors from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will classify points with a few prototypes and with nearest neighbors, first on a simulated two-class mixture and then on 990 recordings of spoken vowels. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -85,7 +85,7 @@ analysis_files
 
 ###
 
-Prototype and nearest-neighbor classifiers predict class labels directly from geometric proximity in input space without fitting explicit regression slopes for each predictor. Although such unstructured rules sacrifice parameter interpretability, they readily trace jagged, multi-pocket decision boundaries where parametric models struggle.
+Prototype and nearest-neighbor methods classify a point by the labels of nearby points, with no fitted model of how each predictor matters. They are hard to interpret, but they can follow very irregular class boundaries.
 
 ### Exercise 2
 
@@ -117,7 +117,7 @@ library(scales)
 
 ###
 
-Loading **MASS** ahead of **tidyverse** keeps **[dplyr](https://dplyr.tidyverse.org/)**'s column selector active rather than letting **MASS** mask it. Alongside **MASS**'s discriminant subspaces, **class** supplies Venables and Ripley's learning vector quantization and $k$-nearest-neighbor routines while **FNN** accelerates nearest-neighbor lookups via $k$-d trees.
+Loading **MASS** before **tidyverse** keeps the column selector in **[dplyr](https://dplyr.tidyverse.org/)** from being masked by the one in **MASS**. **class** supplies learning vector quantization and nearest neighbors, and **FNN** finds nearest neighbors quickly.
 
 ### Exercise 3
 
@@ -144,11 +144,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-A *prototype* classifier summarizes $N$ training observations into a compact codebook of labeled reference points in feature space and assigns each new query $x$ to the class of its closest Euclidean prototype. Memory-based `1`-nearest-neighbor classification is the extreme prototype rule in which all $N$ training points serve as prototypes.
+A *prototype* classifier sums up the training data with a small set of labeled points and gives each new point the class of the nearest one. One-nearest-neighbor is the extreme case, in which every training point is a prototype.
 
 ## Prototype codebooks and Voronoi boundaries
 
-Chapter 2's two-class Gaussian mixture benchmark pairs `200` two-dimensional training points with a `6,831`-point evaluation lattice carrying exact oracle class probabilities. This section compares unsupervised class-by-class K-means prototypes against Kohonen's supervised Learning Vector Quantization (`LVQ`) and $k$-nearest neighbors relative to the `0.210` Bayes error floor.
+This section uses the simulated mixture from Chapter 2: 200 training points in two classes, and a grid of 6,831 points with known class probabilities. It compares K-means prototypes, learning vector quantization, and nearest neighbors with the best possible error rate.
 
 ### Exercise 1
 
@@ -175,7 +175,7 @@ mixture_train.csv
 
 ###
 
-Each class (`100` observations in Class `0`, `100` in Class `1`) was generated from its own `10`-subclass Gaussian mixture centered near `(1, 0)` and `(0, 1)` respectively. Because every class combines ten local Gaussian clusters, a single centroid per class underfits badly while well-placed multi-prototype codebooks adapt to curved pockets.
+Each class of 100 points was drawn from its own mixture of 10 normal clusters. A single center per class cannot capture that shape, but several prototypes per class can.
 
 ### Exercise 2
 
@@ -202,11 +202,11 @@ mixture_grid.csv  mixture_train.csv
 
 ###
 
-Across `6,831` coordinates (`69` values of `x1` by `99` values of `x2`), `mixture_grid.csv` stores the exact class-`1` posterior probability `prob` and marginal input density `marginal`. Integrating pointwise misclassification risk against `marginal` yields exact population test error without finite-test-sample Monte Carlo noise.
+For each of its 6,831 points, the grid stores the true probability of class 1 in `prob` and the density of inputs there in `marginal`. Weighting by `marginal` gives the exact population error of any classifier, with no test-sample noise.
 
 ### Exercise 3
 
-Start a new chunk in `analysis.qmd` that reads `data/mixture_train.csv` without column-type messages and summarizes `n`, `mean_x1`, `sd_x1`, `mean_x2`, and `sd_x2` grouped by `y`, rounded to `2` decimal places. Render.
+Start a new chunk in `analysis.qmd` that reads `data/mixture_train.csv` and shows, for each class `y`, the number of points and the mean and standard deviation of `x1` and `x2`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -214,7 +214,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-3
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/mixture_train.csv without column-type messages and summarizes n, mean_x1, sd_x1, mean_x2, and sd_x2 grouped by y, rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk in analysis.qmd that reads data/mixture_train.csv and shows, for each class y, the number of points and the mean and standard deviation of x1 and x2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -238,11 +238,11 @@ read_csv("data/mixture_train.csv", show_col_types = FALSE) |>
 
 ###
 
-Class `0` centers near `(1.13, 0.21)` with coordinate standard deviations `1.12` and `0.97`, whereas Class `1` centers near `(0.44, 1.30)` with standard deviations `1.38` and `0.75`. Because both coordinates already sit on comparable unit-scale spreads, raw Euclidean distance in `(x1, x2)` treats horizontal and vertical displacements evenly.
+The two classes have different centers, but both coordinates have standard deviations near 1. With similar spreads, plain Euclidean distance treats the two directions fairly.
 
 ### Exercise 4
 
-Replace the code in that chunk to read `data/mixture_grid.csv` without column-type messages and summarize `n_grid`, `n_x1`, `n_x2`, `class1_share` (the `marginal`-weighted share where `prob > 0.5`), and `bayes_error` (`sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)`), rounded to `3` decimal places. Render.
+Replace the code so that it reads `data/mixture_grid.csv` and reports the size of the grid, the share of the population where class 1 is more likely, and the Bayes error rate. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -250,7 +250,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to read data/mixture_grid.csv without column-type messages and summarize n_grid, n_x1, n_x2, class1_share (the marginal-weighted share where prob > 0.5), and bayes_error (sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it reads data/mixture_grid.csv and reports the size of the grid, the share of the population where class 1 is more likely, and the Bayes error rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -273,11 +273,11 @@ read_csv("data/mixture_grid.csv", show_col_types = FALSE) |>
 
 ###
 
-Predicting Class `1` wherever `prob > 0.5` assigns `54.2%` of population density to Class `1` and achieves the theoretical minimum misclassification rate of `0.210` (`21.0%`). Any classifier evaluated on `mixture_grid.csv` incurs population test error `sum(marginal * if_else(pred == 1, 1 - prob, prob)) / sum(marginal)`, bounded below by `0.210`.
+The Bayes rule, which predicts class 1 wherever `prob` exceeds 0.5, has an error rate of 0.210. No classifier evaluated on this grid can do better.
 
 ### Exercise 5
 
-Fit separate **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** K-means codebooks (`kmeans()` with `nstart = 20`) inside Class `0` and Class `1` across `R` in `c(1, 3, 5, 10, 15)` prototypes per class, resetting `set.seed(1301)` before each `R`. Classify every training and grid point to its closest Euclidean prototype and return `R`, `total_prototypes`, `km_train_err`, and Bayes-weighted `km_test_err`, rounded to `3` decimal places. Render.
+Fit K-means separately within each class, with 1, 3, 5, 10, and 15 prototypes per class and 20 random starts, setting the seed to 1301 before each size. Classify the training and grid points by their nearest prototype, and report both error rates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -285,7 +285,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-5
 #| echo: false
 learnr2::question(
-  "Fit separate stats K-means codebooks (kmeans() with nstart = 20) inside Class 0 and Class 1 across R in c(1, 3, 5, 10, 15) prototypes per class, resetting set.seed(1301) before each R. Classify every training and grid point to its closest Euclidean prototype and return R, total_prototypes, km_train_err, and Bayes-weighted km_test_err, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit K-means separately within each class, with 1, 3, 5, 10, and 15 prototypes per class and 20 random starts, setting the seed to 1301 before each size. Classify the training and grid points by their nearest prototype, and report both error rates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -318,11 +318,11 @@ map_dfr(c(1, 3, 5, 10, 15), \(R) {
 
 ###
 
-Grid test error drops from `0.313` at `R = 1` (a single perpendicular-bisector line between class means) to `0.241` at `R = 5` (`km_train_err = 0.170`), then rebounds sharply to `0.323` at `R = 10` and `0.305` at `R = 15`! Because K-means clusters each class in isolation, adding extra centers parks prototypes right inside overlap zones without consulting the opposing class.
+Grid error falls from 0.313 with one prototype per class to 0.241 with five, then rises again with more. K-means clusters each class on its own, so extra prototypes can land where the classes overlap.
 
 ### Exercise 6
 
-Compare unsupervised K-means against Kohonen's supervised Learning Vector Quantization (`LVQ`, Algorithm 13.1) across `R` in `c(1, 3, 5, 10, 15)`. For each `R`, reset `set.seed(1301)`, initialize `size = 2 * R` prototypes with `lvqinit()`, run `lvq1()` for `niter = 2000` online steps at `alpha = 0.3`, and display `R`, `km_test_err`, `lvq_train_err`, and `lvq_test_err` rounded to `3` decimal places. Render.
+Add learning vector quantization (LVQ) for the same numbers of prototypes per class. Set the seed to 1301 for each size, and run 2,000 updates with a learning rate of 0.3. Compare its training and grid errors with those of K-means. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -330,7 +330,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-6
 #| echo: false
 learnr2::question(
-  "Compare unsupervised K-means against Kohonen's supervised Learning Vector Quantization (LVQ, Algorithm 13.1) across R in c(1, 3, 5, 10, 15). For each R, reset set.seed(1301), initialize size = 2 * R prototypes with lvqinit(), run lvq1() for niter = 2000 online steps at alpha = 0.3, and display R, km_test_err, lvq_train_err, and lvq_test_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add learning vector quantization (LVQ) for the same numbers of prototypes per class. Set the seed to 1301 for each size, and run 2,000 updates with a learning rate of 0.3. Compare its training and grid errors with those of K-means. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -368,11 +368,11 @@ map_dfr(c(1, 3, 5, 10, 15), \(R) {
 
 ###
 
-At each online draw $x_i$, `LVQ1` pulls the closest prototype $m_j(k)$ toward $x_i$ when labels match ($m_j(k) + \epsilon(x_i - m_j(k))$) and pushes it away when labels clash ($m_j(k) - \epsilon(x_i - m_j(k))$). Both methods reach their best performance at `R = 5` (`0.241` and `0.245`), yet `LVQ` beats K-means by `6.0` percentage points at `R = 10` (`0.263` vs `0.323`) and `5.2` points at `R = 15` (`0.253` vs `0.305`).
+LVQ moves the nearest prototype toward a training point of the same class and away from a point of the other class. With 10 prototypes per class, its grid error is 0.263, against 0.323 for K-means.
 
 ### Exercise 7
 
-Verify that boundary-repulsion geometry directly at `R = 5` (`10` prototypes total, `set.seed(1301)`). Replace the code in that chunk to compare `"K-means (R = 5)"` and `"LVQ (R = 5)"` on `min_rival_dist` and `mean_rival_dist` (Euclidean distance from each prototype to its closest opposing-class prototype, rounded to `2` decimal places) alongside `train_err` and `test_err` (rounded to `3` decimal places). Render.
+Replace the code so that, for K-means and LVQ with 5 prototypes per class and seed 1301, it shows how far each prototype is from the nearest prototype of the other class, along with both error rates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -380,7 +380,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-7
 #| echo: false
 learnr2::question(
-  "Verify that boundary-repulsion geometry directly at R = 5 (10 prototypes total, set.seed(1301)). Replace the code in that chunk to compare \"K-means (R = 5)\" and \"LVQ (R = 5)\" on min_rival_dist and mean_rival_dist (Euclidean distance from each prototype to its closest opposing-class prototype, rounded to 2 decimal places) alongside train_err and test_err (rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that, for K-means and LVQ with 5 prototypes per class and seed 1301, it shows how far each prototype is from the nearest prototype of the other class, along with both error rates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -421,11 +421,11 @@ imap_dfr(list(`K-means (R = 5)` = cb_km, `LVQ (R = 5)` = cb_lvq), \(cb, nm) {
 
 ###
 
-Supervised attraction and repulsion nearly doubles the minimum gap between rival prototypes (`1.10` vs `0.60`) and lifts average cross-class clearance from `1.09` to `1.68`. One limitation of `LVQ` is that its updates define a procedural rule rather than optimizing a smooth likelihood or margin objective.
+LVQ pushes rival prototypes apart, raising the smallest gap between them from 0.60 to 1.10. LVQ is a set of update rules, though, not the solution to a well-defined optimization problem.
 
 ### Exercise 8
 
-Benchmark `"K-means (R = 5)"` and `"LVQ (R = 5)"` against memory-based $k$-nearest neighbors (`"1-NN"`, `"7-NN"`, and `"15-NN"` via `knn()`, resetting `set.seed(1301)` before each prediction call) in a five-row table displaying `method`, `stored_points`, `train_err`, `test_err`, and `excess_over_bayes` (`test_err` minus the exact Bayes rate), rounded to `3` decimal places. Render.
+Compare K-means and LVQ, with 5 prototypes per class, against 1-, 7-, and 15-nearest-neighbor classifiers, setting the seed to 1301 before each prediction. Show how many points each method stores, its training and grid errors, and its excess over the Bayes error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -433,7 +433,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: prototype-codebooks-and-voronoi-boundaries-8
 #| echo: false
 learnr2::question(
-  "Benchmark \"K-means (R = 5)\" and \"LVQ (R = 5)\" against memory-based k-nearest neighbors (\"1-NN\", \"7-NN\", and \"15-NN\" via knn(), resetting set.seed(1301) before each prediction call) in a five-row table displaying method, stored_points, train_err, test_err, and excess_over_bayes (test_err minus the exact Bayes rate), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare K-means and LVQ, with 5 prototypes per class, against 1-, 7-, and 15-nearest-neighbor classifiers, setting the seed to 1301 before each prediction. Show how many points each method stores, its training and grid errors, and its excess over the Bayes error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -483,44 +483,19 @@ bind_rows(
 
 ###
 
-Cover and Hart's asymptotic theorem guarantees `1`-NN error never exceeds twice the Bayes rate, and here `1-NN` (`0.296`) sits well below $2 \times 0.210 = 0.420$ while `7-NN` reaches `0.225` (`0.014` above Bayes). Retaining just `10` codebook prototypes (`R = 5`) achieves `0.241` (K-means) and `0.245` (`LVQ`), trading roughly `0.02` in test error for a `20`-fold reduction in stored reference points and query distance calculations.
+Cover and Hart showed that, with enough data, the error of 1-nearest-neighbor is at most twice the Bayes error. Here 7-NN reaches 0.225, and the 10 prototypes of K-means or LVQ come within about 0.02 of it.
 
 ### Exercise 9
 
-In your own words, restate how K-means prototypes and Learning Vector Quantization differ when placing prototypes near class boundaries, and how `5`-prototype codebooks compare with $k$-nearest neighbors on the mixture benchmark.
+Replace the code with a rough two-panel plot of the regions that K-means and LVQ, with 5 prototypes per class, assign to each class on the grid. Add the Bayes boundary as a dashed line, the 200 training points, and the prototypes as larger points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
 #| label: prototype-codebooks-and-voronoi-boundaries-9
 #| echo: false
 learnr2::question(
-  "In your own words, restate how K-means prototypes and Learning Vector Quantization differ when placing prototypes near class boundaries, and how 5-prototype codebooks compare with k-nearest neighbors on the mixture benchmark.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-K-means clusters each class separately without seeing rival classes, so large codebooks (`R = 10` or `15`) place prototypes near overlap boundaries and raise grid test error past `0.300`, whereas Learning Vector Quantization pulls prototypes toward same-class points and pushes them away from opposing-class points (`min_rival_dist = 1.10` vs `0.60`). At `R = 5` (`10` prototypes total), K-means (`0.241`) and LVQ (`0.245`) come within two percentage points of `7-NN` (`0.225`, which stores all `200` training observations) and within roughly `0.03` of the `0.210` Bayes bound.
-
-###
-
-Gaussian mixture classifiers fitted by the EM algorithm act as a *soft* counterpart to hard K-means prototypes, weighting every cluster centroid by smooth Gaussian responsibilities rather than zero-one Voronoi membership.
-
-### Exercise 10
-
-Make a rough two-panel decision-region plot comparing `"K-means (R = 5)"` and `"LVQ (R = 5)"` (`set.seed(1301)`) across `mixture_grid.csv`, layering semi-transparent predicted grid regions, the dashed Bayes `prob = 0.5` contour, the `200` training observations, and the `10` prototypes per panel as larger markers. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-10
-#| echo: false
-learnr2::question(
-  "Make a rough two-panel decision-region plot comparing \"K-means (R = 5)\" and \"LVQ (R = 5)\" (set.seed(1301)) across mixture_grid.csv, layering semi-transparent predicted grid regions, the dashed Bayes prob = 0.5 contour, the 200 training observations, and the 10 prototypes per panel as larger markers. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough two-panel plot of the regions that K-means and LVQ, with 5 prototypes per class, assign to each class on the grid. Add the Bayes boundary as a dashed line, the 200 training points, and the prototypes as larger points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -531,7 +506,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-10-answer
+#| label: prototype-codebooks-and-voronoi-boundaries-9-answer
 #| echo: true
 #| fig-alt: "Two-panel raster decision map comparing K-means (R = 5) and LVQ (R = 5) across x1 and x2 on the two-class mixture grid, overlaid with 200 training points, 10 larger prototype dots per panel, and a dashed Bayes optimal contour. Both panels form piecewise-linear Voronoi boundaries tracking the curved Bayes contour, with LVQ shifting prototypes farther apart across the boundary."
 tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
@@ -565,19 +540,19 @@ ggplot(grid_preds, aes(x = x1, y = x2)) +
 
 ###
 
-Closest-prototype competition carves the plane into polygonal *Voronoi tessellation* cells whose shared straight edges form a piecewise-linear approximation to the curved Bayes `prob = 0.5` boundary. Notice in the upper-left corner near `(-1.5, 2.0)` that K-means devotes a Class `0` prototype to a sparse outlier cluster, carving out an unwanted northwest pocket that `LVQ` avoids.
+Nearest-prototype rules cut the plane into polygons called *Voronoi cells*, so the boundary is made of straight pieces. K-means spends one class 0 prototype on a sparse cluster in the upper left, which LVQ avoids.
 
-### Exercise 11
+### Exercise 10
 
-Polish that two-panel graphic into a publication-ready figure. Label the panels `"K-means (R = 5): 24.1% Test Error"` and `"LVQ (R = 5): 24.5% Test Error"`, use `"Class 0"` and `"Class 1"` legend labels, highlight the `10` prototypes per panel as dark-outlined diamonds (`shape = 23`) over the `200` training points and dashed Bayes `prob = 0.5` contour, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `24.1%`, `24.5%`, and the `21.0%` Bayes floor, clear axis labels, and a source caption. Render.
+Improve the plot. Put each method's grid error in its panel label, and show the prototypes as outlined diamonds. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-11
+#| label: prototype-codebooks-and-voronoi-boundaries-10
 #| echo: false
 learnr2::question(
-  "Polish that two-panel graphic into a publication-ready figure. Label the panels \"K-means (R = 5): 24.1% Test Error\" and \"LVQ (R = 5): 24.5% Test Error\", use \"Class 0\" and \"Class 1\" legend labels, highlight the 10 prototypes per panel as dark-outlined diamonds (shape = 23) over the 200 training points and dashed Bayes prob = 0.5 contour, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 24.1%, 24.5%, and the 21.0% Bayes floor, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Put each method's grid error in its panel label, and show the prototypes as outlined diamonds. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -588,7 +563,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-11-answer
+#| label: prototype-codebooks-and-voronoi-boundaries-10-answer
 #| echo: true
 #| fig-alt: "Two-panel decision-region graphic comparing K-means (R = 5): 24.1% Test Error and LVQ (R = 5): 24.5% Test Error across Input Coordinates x1 and x2 for Class 0 and Class 1, showing 200 training points, 10 diamond-shaped prototypes per panel, and the dashed 21.0% Bayes decision boundary. Ten prototypes capture the main S-shaped class boundary with 20-fold compression of the training sample, while LVQ pushes rival diamond prototypes farther back from the central boundary."
 tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
@@ -659,14 +634,14 @@ ggplot(grid_preds, aes(x = x1, y = x2)) +
 
 ###
 
-Outlining the `10` diamond prototypes in **[ggplot2](https://ggplot2.tidyverse.org/)** makes the supervised shift unmistakable: `LVQ` retreats Class `0` and Class `1` diamonds deep into their own high-density interiors while preserving virtually the same piecewise-linear separation line (`24.5%` vs `24.1%`).
+The diamonds show LVQ moving prototypes away from the boundary and into the dense regions of their own class. The boundary itself barely changes, with grid errors of 24.1% for K-means and 24.5% for LVQ.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-12
+#| label: prototype-codebooks-and-voronoi-boundaries-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -680,13 +655,13 @@ learnr2::question(
 
 ###
 
-The two-panel decision map compares K-means and Learning Vector Quantization classifiers using five diamond-shaped prototypes per class (`10` total) across `x1` and `x2` against the `200` training points and the dashed `21.0%` Bayes optimal contour. Both `10`-prototype Voronoi tessellations closely track the nonlinear Bayes boundary at `24.1%` (K-means) and `24.5%` (`LVQ`) population test error, while `LVQ` spaces opposing-class prototypes noticeably farther away from the boundary and skips K-means's isolated upper-left Class `0` pocket.
+The plot shows the regions that K-means and LVQ, each with 10 prototypes, assign to each class, with the Bayes boundary dashed. Both follow the Bayes boundary closely, with errors of 24.1% and 24.5%, and LVQ keeps its prototypes farther from the boundary.
 
 ###
 
-Condensing rules such as Hart's condensed nearest neighbor and Devijver and Kittler's multi-edit algorithm pursue the complementary goal, pruning interior training points while keeping exterior boundary examples intact.
+*Condensing* and *editing* methods take the opposite approach. They drop training points from the interior of each class and keep the ones near the boundary.
 
-### Exercise 13
+### Exercise 12
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -697,7 +672,7 @@ Add prototype codebook and Voronoi analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: prototype-codebooks-and-voronoi-boundaries-13
+#| label: prototype-codebooks-and-voronoi-boundaries-12
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add prototype codebook and Voronoi analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -716,11 +691,11 @@ a1b2c3d Initial setup
 
 ###
 
-Isotropic Euclidean balls work cleanly in two dimensions, yet in ten or more dimensions nearest-neighbor spheres expand rapidly across noisy coordinates and call for adaptive or subspace-reduced distance metrics.
+Euclidean distance works well in two dimensions. In ten or more, nearest-neighbor neighborhoods grow large and fill with noisy directions, so the choice of distance matters.
 
 ## Discriminant subspaces for spoken-vowel nearest neighbors
 
-David Deterding's speaker-independent speech benchmark records `11` British English vowels across `10` vocal-tract acoustic predictors for `528` training utterances (`48` speakers) and `462` held-out test utterances (`42` unseen speakers). This section shows why blind unit-variance standardization hurts Euclidean $k$-NN and how projecting onto canonical discriminant subspaces (`lda()`) reshapes the bias-variance tradeoff across neighborhood size $k$ and subspace dimension $d$.
+Deterding's vowel data record 10 acoustic features for 11 British English vowels, with 528 training and 462 test utterances from different speakers. This section shows how standardizing the features, and projecting them onto discriminant directions, change nearest-neighbor error.
 
 ### Exercise 1
 
@@ -747,11 +722,11 @@ mixture_grid.csv  mixture_train.csv  vowel.csv
 
 ###
 
-Each utterance digitized steady-state vowel waveforms (`hid` through `hed`) into `10` linear-predictive-coding log-area-ratio parameters (`x1` through `x10`). Because the `42` test speakers never appear in the `48`-speaker training split, nearest neighbors must match vowel acoustics across unfamiliar male and female vocal-tract lengths.
+The 10 features, `x1` to `x10`, are log-area ratios computed from each recording. The 42 test speakers never appear in training, so a classifier must work for voices it has not heard.
 
 ### Exercise 2
 
-Start a new chunk in `analysis.qmd` that reads `data/vowel.csv` without column-type messages and displays its structure with `glimpse()` (`12` columns). Render.
+Start a new chunk in `analysis.qmd` that reads `data/vowel.csv` and shows each column's type and first few values. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -759,7 +734,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-2
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/vowel.csv without column-type messages and displays its structure with glimpse() (12 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk in analysis.qmd that reads data/vowel.csv and shows each column's type and first few values. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -776,11 +751,11 @@ read_csv("data/vowel.csv", show_col_types = FALSE) |>
 
 ###
 
-Both splits are strictly balanced across all `11` classes (`48` training utterances and `42` test utterances per vowel `1` through `11`), so random guessing misclassifies $10 / 11 = 90.9\%$ of unseen utterances.
+Each of the 11 vowels has 48 training and 42 test utterances. Random guessing would misclassify 90.9% of them.
 
 ### Exercise 3
 
-Audit the scale and marginal class-separation strength of `x1` through `x10` on the `528` `"train"` utterances before choosing a distance metric. Replace the code in that chunk to display `feature`, `train_mean` (`2` decimals), `train_sd` (`2` decimals), and `f_stat` (one-way ANOVA $F$-statistic of that feature across the `11` vowel classes, `1` decimal). Render.
+Replace the code so that, for each feature from `x1` to `x10` in the training data, it shows the mean, the standard deviation, and an F-statistic for how much the feature differs across vowels. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -788,7 +763,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-3
 #| echo: false
 learnr2::question(
-  "Audit the scale and marginal class-separation strength of x1 through x10 on the 528 \"train\" utterances before choosing a distance metric. Replace the code in that chunk to display feature, train_mean (2 decimals), train_sd (2 decimals), and f_stat (one-way ANOVA F-statistic of that feature across the 11 vowel classes, 1 decimal). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that, for each feature from x1 to x10 in the training data, it shows the mean, the standard deviation, and an F-statistic for how much the feature differs across vowels. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -812,11 +787,11 @@ read_csv("data/vowel.csv", show_col_types = FALSE) |>
 
 ###
 
-Look at the alignment between spread and signal: `x2` (`train_sd = 1.16`, $F = 99.6$) and `x1` (`train_sd = 0.96`, $F = 54.9$) carry both the widest natural variance and the strongest vowel formant separation, whereas trailing tube ratios like `x7` (`train_sd = 0.48`, $F = 5.4$) and `x10` (`train_sd = 0.56`, $F = 3.8$) carry weak class signal!
+The features with the largest spread, `x2` and `x1`, also separate the vowels best, while `x7` and `x10` carry little signal. In these data, the natural scale of a feature tracks how useful it is.
 
 ### Exercise 4
 
-Test what happens when you standardize all `10` features to unit variance (`mean = 0`, `sd = 1` using `"train"` centers and scales) versus keeping raw acoustic coordinates in Euclidean $k$-NN (`knn()` across `k` in `c(1, 3, 7, 15, 31)`, resetting `set.seed(1302)` before every `knn()` call). Display `k`, `raw_train_err`, `raw_test_err`, `scaled_train_err`, and `scaled_test_err` rounded to `3` decimal places. Render.
+Compare k-nearest-neighbor test error on the raw features with that on features standardized by the training means and standard deviations, for k of 1, 3, 7, 15, and 31. Set the seed to 1302 before each fit. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -824,7 +799,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-4
 #| echo: false
 learnr2::question(
-  "Test what happens when you standardize all 10 features to unit variance (mean = 0, sd = 1 using \"train\" centers and scales) versus keeping raw acoustic coordinates in Euclidean k-NN (knn() across k in c(1, 3, 7, 15, 31), resetting set.seed(1302) before every knn() call). Display k, raw_train_err, raw_test_err, scaled_train_err, and scaled_test_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare k-nearest-neighbor test error on the raw features with that on features standardized by the training means and standard deviations, for k of 1, 3, 7, 15, and 31. Set the seed to 1302 before each fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -866,11 +841,11 @@ map_dfr(c(1, 3, 7, 15, 31), \(kv) {
 
 ###
 
-Routine unit-variance standardization raises test error at *every* $k$, worsening `7-NN` from `0.394` (`39.4%`) to `0.478` (`47.8%`) and `1-NN` from `0.437` to `0.494`! Standardizing commensurable physical measurements inflates low-signal trailing coordinates (`x7` through `x10`) to match formant-dominant `x1` and `x2`, polluting Euclidean neighborhoods with speaker noise.
+Standardizing raises test error at every k, from 0.394 to 0.478 for 7-NN. It blows the weak features up to the same scale as the strong ones, which fills each neighborhood with noise.
 
 ### Exercise 5
 
-Measure how rapidly Euclidean neighborhood radii expand across dimension `d` from `1` to `10` on the standardized acoustic features (`x1` through `xd`). Replace the code in that chunk to compute `median_1nn`, `median_15nn`, and `median_31nn` (median distance from the `462` test utterances to their `1`st, `15`th, and `31`st training neighbor via `get.knnx()`, rounded to `2` decimal places). Render.
+Replace the code so that, using the first d standardized features for d from 1 to 10, it shows the median distance from the test points to their 1st, 15th, and 31st nearest training points. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -878,7 +853,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-5
 #| echo: false
 learnr2::question(
-  "Measure how rapidly Euclidean neighborhood radii expand across dimension d from 1 to 10 on the standardized acoustic features (x1 through xd). Replace the code in that chunk to compute median_1nn, median_15nn, and median_31nn (median distance from the 462 test utterances to their 1st, 15th, and 31st training neighbor via get.knnx(), rounded to 2 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that, using the first d standardized features for d from 1 to 10, it shows the median distance from the test points to their 1st, 15th, and 31st nearest training points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -910,11 +885,11 @@ map_dfr(1:10, \(dv) {
 
 ###
 
-As dimension $d$ climbs from `2` to `10`, the median `1-NN` radius jumps more than twentyfold (`0.07` to `1.58`) while the median `31-NN` radius stretches from `0.45` to `2.58` standard-deviation units! When neighborhoods span `2.58` units in ten-space, class probabilities cease to be locally constant inside the sphere, creating severe high-dimensional bias unless noisy directions are compressed.
+From 2 to 10 dimensions, the median distance to the 31st neighbor grows from 0.45 to 2.58. Over such a wide neighborhood, class probabilities are no longer roughly constant, which biases the vote.
 
 ### Exercise 6
 
-Fit linear discriminant analysis (`lda()`) on the `528` `"train"` utterances (`y ~ x1 + ... + x10`) and summarize all `10` canonical discriminant variates (`d = 1` through `10`) with `singular_value` (`2` decimals), `between_var_share` (`3` decimals), `cum_var_share` (`3` decimals), and reduced-rank `lda_test_err` (`predict(..., dimen = d)`, `3` decimals) on `"test"`. Render.
+Fit linear discriminant analysis to the training data. For each of its 10 discriminant directions, show its singular value, its share of the between-class variance, the cumulative share, and the test error of LDA using the first d directions. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -922,7 +897,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-6
 #| echo: false
 learnr2::question(
-  "Fit linear discriminant analysis (lda()) on the 528 \"train\" utterances (y ~ x1 + ... + x10) and summarize all 10 canonical discriminant variates (d = 1 through 10) with singular_value (2 decimals), between_var_share (3 decimals), cum_var_share (3 decimals), and reduced-rank lda_test_err (predict(..., dimen = d), 3 decimals) on \"test\". Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit linear discriminant analysis to the training data. For each of its 10 discriminant directions, show its singular value, its share of the between-class variance, the cumulative share, and the test error of LDA using the first d directions. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -950,11 +925,11 @@ tibble(
 
 ###
 
-Just two canonical discriminant directions (`singular_value = 14.47` and `11.46`) concentrate `91.3%` (`0.562 + 0.352`) of total between-centroid variance relative to pooled within-class covariance, and the top three capture `95.8%`. Truncating LDA at `d = 2` cuts linear test error from `0.556` (`d = 10`) to `0.491`, yet one linear centroid per vowel still misclassifies nearly half of new speakers.
+The first two directions hold 91.3% of the between-class variance. LDA using only those two has test error 0.491, better than full LDA at 0.556 but still wrong about half the time.
 
 ### Exercise 7
 
-Combine global discriminant dimension reduction with local $k$-nearest neighbors (Section 13.4.2): project `"train"` and `"test"` onto the top `d = 1` through `10` canonical variates from `lda()` (`predict(lda_fit, ...)$x[, 1:d]`) and run `knn()` across `k` in `c(1, 7, 15, 31)` (resetting `set.seed(1302)` for every `(d, k)` pair). Display a `10`-row wide table with `d`, `knn_k1`, `knn_k7`, `knn_k15`, `knn_k31`, and `lda_err` rounded to `3` decimal places. Render.
+Project the training and test data onto the first d discriminant directions, for d from 1 to 10, and run k-nearest-neighbors with k of 1, 7, 15, and 31, setting the seed to 1302 before each fit. Show the test errors next to those of LDA. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -962,7 +937,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-7
 #| echo: false
 learnr2::question(
-  "Combine global discriminant dimension reduction with local k-nearest neighbors (Section 13.4.2): project \"train\" and \"test\" onto the top d = 1 through 10 canonical variates from lda() (predict(lda_fit, ...)$x[, 1:d]) and run knn() across k in c(1, 7, 15, 31) (resetting set.seed(1302) for every (d, k) pair). Display a 10-row wide table with d, knn_k1, knn_k7, knn_k15, knn_k31, and lda_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Project the training and test data onto the first d discriminant directions, for d from 1 to 10, and run k-nearest-neighbors with k of 1, 7, 15, and 31, setting the seed to 1302 before each fit. Show the test errors next to those of LDA. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -996,11 +971,11 @@ expand_grid(d = 1:10, k = c(1, 7, 15, 31)) |>
 
 ###
 
-Look at how neighborhood width $k$ and subspace dimension $d$ trade off! Wide neighborhoods (`knn_k31` and `knn_k15`) plunge from `0.526` and `0.513` in all `10` canonical dimensions down to `0.439` (`d = 2`) and `0.465` (`d = 3`) — beating `2`D LDA (`0.491`) by `5.2` percentage points — whereas `1-NN` needs `d = 9` (`0.448`) because male and female speakers form separate local sub-clusters that global class means collapse.
+Projecting onto two directions cuts 31-NN test error from 0.526 to 0.439, which beats two-dimensional LDA. Dropping the noisy directions lets a wide neighborhood stay local.
 
 ### Exercise 8
 
-Synthesize the five milestone classifiers on `"train"` (`528` utterances) and `"test"` (`462` utterances) in a clean comparison table (`set.seed(1302)` before each `knn()` call): `"Full-Rank LDA"` (`d = 10`), `"Standardized 31-NN"` (`d = 10`), `"Reduced-Rank LDA"` (`d = 2`), `"Subspace 31-NN"` (`d = 2`), and `"Raw Acoustic 7-NN"` (`d = 10`), showing `method`, `dimensions`, `train_err`, and `test_err` rounded to `3` decimal places. Render.
+Replace the code with a table of the training and test errors of five classifiers: full LDA, standardized 31-NN, LDA with 2 directions, 31-NN with 2 directions, and 7-NN on the raw features. Set the seed to 1302 before each nearest-neighbor fit. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1008,7 +983,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-8
 #| echo: false
 learnr2::question(
-  "Synthesize the five milestone classifiers on \"train\" (528 utterances) and \"test\" (462 utterances) in a clean comparison table (set.seed(1302) before each knn() call): \"Full-Rank LDA\" (d = 10), \"Standardized 31-NN\" (d = 10), \"Reduced-Rank LDA\" (d = 2), \"Subspace 31-NN\" (d = 2), and \"Raw Acoustic 7-NN\" (d = 10), showing method, dimensions, train_err, and test_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a table of the training and test errors of five classifiers: full LDA, standardized 31-NN, LDA with 2 directions, 31-NN with 2 directions, and 7-NN on the raw features. Set the seed to 1302 before each nearest-neighbor fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1074,17 +1049,17 @@ tibble(
 
 ###
 
-Hastie and Tibshirani's Discriminant Adaptive Nearest-Neighbor (`DANN`) metric generalizes this table by computing local within- and between-class covariance matrices inside a `50`-point window around each query $x_0$ (or averaging local $B_i$ matrices globally), stretching neighborhoods along locally flat directions without assuming one global centroid per vowel. Similarly, Simard's *tangent distance* adapts the metric on `256`-pixel handwritten digits by measuring distance between `7`-dimensional local rotation-and-scaling tangent planes.
+The *discriminant adaptive nearest-neighbor* (DANN) metric goes further than one global projection. It estimates the discriminant directions locally around each query point, so each neighborhood stretches along the class boundary near that point.
 
 ### Exercise 9
 
-In your own words, restate why standardizing all ten vowel features hurt Euclidean $k$-nearest neighbors and how projecting onto the top discriminant variates affected wider neighborhoods like `15-NN` and `31-NN`.
+In your own words, what does the DANN metric do?
 
 ```{r}
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-9
 #| echo: false
 learnr2::question(
-  "In your own words, restate why standardizing all ten vowel features hurt Euclidean k-nearest neighbors and how projecting onto the top discriminant variates affected wider neighborhoods like 15-NN and 31-NN.",
+  "In your own words, what does the DANN metric do?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -1095,15 +1070,15 @@ learnr2::question(
 
 ###
 
-In Deterding's vowel data, the leading acoustic predictors `x1` and `x2` have both the largest natural standard deviations and the strongest between-vowel $F$-statistics, so standardizing all ten predictors to unit variance inflated noisy trailing features (`x7` through `x10`) and raised `7-NN` test error from `0.394` to `0.478`. Projecting onto the top two or three LDA canonical variates eliminated eight noisy dimensions where `31-NN` spheres stretched far across space, cutting `31-NN` test error from `0.526` (`d = 10`) down to `0.439` (`d = 2`) and `15-NN` down to `0.465` (`d = 3`), outperforming both full-rank LDA (`0.556`) and reduced-rank `2`D LDA (`0.491`).
+It finds the directions that separate the classes near each query point, rather than one projection for all the data. Each neighborhood then stretches along the class boundary at that point.
 
 ###
 
-Notice why global `lda()` sphering (`predict(lda_fit)$x`) equalizes within-class variance across all `10` variates: once `d` grows past `5`, tiny-eigenvalue variates `6` through `10` inject pure unit-variance noise unless dropped or down-weighted by their discriminant singular values.
+The LDA projection gives every direction the same within-class variance. Past about 5 dimensions, the later directions add pure noise of that size unless they are dropped or down-weighted.
 
 ### Exercise 10
 
-Make a rough line-and-point plot of held-out `"test"` misclassification error across canonical subspace dimension `d` (`1` to `10`) for `"1-NN"`, `"7-NN"`, `"15-NN"`, and `"31-NN"` (`set.seed(1302)`), overlaid with a dashed curve for reduced-rank LDA across `d = 1` to `10`. Render.
+Replace the code with a rough plot of test error against the number of discriminant directions d, with one line for each of 1-, 7-, 15-, and 31-NN and a dashed line for LDA. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1111,7 +1086,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-10
 #| echo: false
 learnr2::question(
-  "Make a rough line-and-point plot of held-out \"test\" misclassification error across canonical subspace dimension d (1 to 10) for \"1-NN\", \"7-NN\", \"15-NN\", and \"31-NN\" (set.seed(1302)), overlaid with a dashed curve for reduced-rank LDA across d = 1 to 10. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough plot of test error against the number of discriminant directions d, with one line for each of 1-, 7-, 15-, and 31-NN and a dashed line for LDA. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1157,11 +1132,11 @@ ggplot(sub_curves, aes(x = d, y = test_err, color = classifier)) +
 
 ###
 
-Notice the synchronous spike at `d = 6` across all four $k$-NN curves (`0.636` for `1-NN`, `0.541` for `31-NN`): canonical variate `6` separates training speakers on an acoustic quirk that reverses or scatters across the `42` unseen test speakers!
+All four nearest-neighbor curves jump at d = 6, to 0.636 for 1-NN. The sixth direction separates the training speakers on some quirk that does not carry over to new speakers.
 
 ### Exercise 11
 
-Polish that comparison into a publication-ready figure. Show integer axis ticks `1` through `10` on `d`, format vertical test error as whole percentages (`label_percent(accuracy = 1)`), add a dotted horizontal reference line at `39.4%` (`0.394`) for raw `10`D `7-NN` alongside the dashed dark-grey reduced-rank LDA curve, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `31-NN` dropping from `52.6%` (`d = 10`) to `43.9%` (`d = 2`) versus `49.1%` LDA and `39.4%` raw `7-NN`, clear axis labels, and a source caption. Render.
+Improve the plot. Show error as percentages, and add a dotted line at the 39.4% error of 7-NN on the raw features. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1169,7 +1144,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: discriminant-subspaces-for-spoken-vowel-nearest-neighbors-11
 #| echo: false
 learnr2::question(
-  "Polish that comparison into a publication-ready figure. Show integer axis ticks 1 through 10 on d, format vertical test error as whole percentages (label_percent(accuracy = 1)), add a dotted horizontal reference line at 39.4% (0.394) for raw 10D 7-NN alongside the dashed dark-grey reduced-rank LDA curve, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 31-NN dropping from 52.6% (d = 10) to 43.9% (d = 2) versus 49.1% LDA and 39.4% raw 7-NN, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show error as percentages, and add a dotted line at the 39.4% error of 7-NN on the raw features. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1235,7 +1210,7 @@ ggplot(sub_curves, aes(x = d, y = test_err, color = classifier)) +
 
 ###
 
-Placing all three regimes on one **scales**-formatted percentage axis tells the whole Chapter 13 story: local voting beats linear centroids (`43.9%` vs `49.1%` at `d = 2`), global subspace truncation rescues wide $k$-NN balls (`43.9%` vs `52.6%`), and metric scaling aligned with true signal strength (`39.4%` raw `7-NN`) outperforms naive equal-variance sphering (`47.6%` at `d = 10`).
+Local voting in two discriminant directions beats LDA, 43.9% against 49.1%. Yet raw 7-NN does better still, because its distance respects the natural scale of each feature.
 
 ### Exercise 12
 
@@ -1256,17 +1231,17 @@ learnr2::question(
 
 ###
 
-The line-and-point chart plots held-out speaker test misclassification rates across `1` to `10` canonical discriminant variates for `1-NN`, `7-NN`, `15-NN`, and `31-NN`, alongside a dashed curve for reduced-rank LDA and a dotted `39.4%` reference line for raw ten-dimensional `7-NN`. Wider neighborhoods (`31-NN` and `15-NN`) achieve their lowest errors in low-dimensional subspaces (`43.9%` at `d = 2` and `46.5%` at `d = 3`, beating `49.1%` reduced-rank LDA and `52.6%` full-space `31-NN`), whereas `1-NN` improves down to `44.8%` at `d = 9` and raw ten-dimensional `7-NN` reaches `39.4%`.
+The plot shows test error against the number of discriminant directions for four nearest-neighbor rules and LDA. Wide neighborhoods do best in few dimensions, 43.9% for 31-NN at d = 2, while the dotted line marks the 39.4% of raw 7-NN.
 
 ###
 
-When local decision boundaries curve through feature space rather than aligning with a single global projection, discriminant-adaptive metrics (`DANN`) estimate the between-class subspace locally around each query point so nearest-neighbor neighborhoods stretch parallel to the boundary everywhere.
+*Tangent distance* is another adaptive metric. For handwritten digits, it treats two images as close when one is a small rotation or rescaling of the other.
 
 ## Summary
 
-This tutorial covered Chapter 13: Prototype Methods and Nearest-Neighbors from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how K-means codebooks, Kohonen's learning vector quantization, and $k$-nearest-neighbor rules partition feature space on a two-class Gaussian mixture and how discriminant subspace projections counter high-dimensional distance bias across `990` spoken vowel utterances.
+This tutorial covered Chapter 13: Prototype Methods and Nearest-Neighbors from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You classified points with K-means and LVQ prototypes and with nearest neighbors, and saw how the choice of distance and dimension changes nearest-neighbor error on spoken vowels.
 
-For foundational papers behind the algorithms explored here, read Thomas Cover and Peter Hart's [*Nearest Neighbor Pattern Classification*](https://doi.org/10.1109/TIT.1967.1053964) in *IEEE Transactions on Information Theory* and Trevor Hastie and Robert Tibshirani's [*Discriminant Adaptive Nearest Neighbor Classification*](https://doi.org/10.1109/34.506411) in *IEEE Transactions on Pattern Analysis and Machine Intelligence*.
+For more, read Thomas Cover and Peter Hart's [*Nearest Neighbor Pattern Classification*](https://doi.org/10.1109/TIT.1967.1053964) and Trevor Hastie and Robert Tibshirani's [*Discriminant Adaptive Nearest Neighbor Classification*](https://doi.org/10.1109/34.506411).
 
 ### Exercise 1
 
@@ -1290,7 +1265,7 @@ Your answer should look like `https://github.com/your-github-username/nearest-ne
 
 ###
 
-Your finished Quarto analysis pairs a `10`-prototype Voronoi tessellation benchmark (`24.1%` K-means and `24.5%` `LVQ` test error versus `21.0%` Bayes optimal risk) with a `990`-utterance spoken-vowel dimension-reduction study (`43.9%` `2`D subspace `31-NN` and `39.4%` raw `7-NN` versus `55.6%` full-rank `LDA`).
+Your finished page has two results. Ten prototypes come within a few points of the Bayes error on the mixture, and on the vowels the choice of distance matters as much as the method.
 
 ### Exercise 2
 
@@ -1318,7 +1293,7 @@ Your answer should look like `https://your-github-username.github.io/nearest-nei
 
 ###
 
-Every prototype and nearest-neighbor rule ultimately lives or dies by two choices: how many local representatives participate in the vote, and what distance metric defines "nearby" across informative versus noisy coordinates.
+Every prototype and nearest-neighbor rule depends on two choices: how many points vote, and what distance defines nearby.
 
 ## Your Answers
 

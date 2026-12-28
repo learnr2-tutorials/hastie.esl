@@ -89,9 +89,10 @@ Each chapter's tutorial:
   cross-validation in Chapter 7, the 10D chi-square sphere in Chapter 10, and
   bet-on-sparsity in Chapter 16), prompts and answer chunks share an explicit
   `set.seed()` so every tutorial renders in under 15 seconds with no `cache: true`.
-- **Voice questions:** Every tutorial includes four voice questions (`allow_audio =
-  TRUE, allow_text = FALSE, max_seconds = 45`), two per topic, and advises students
-  in the Introduction to open the tutorial in Chrome or Edge.
+- **Voice questions:** every tutorial has three (`allow_audio = TRUE, allow_text =
+  FALSE, max_seconds = 45`), usually one after each topic's finished plot and one on a
+  recent knowledge drop. The Introduction tells students to open the tutorial in
+  Chrome or Edge.
 - **Help-page exercises:** Each of the first two tutorials (Chapters 1 and 2) has
   exactly one help-page exercise (`?<function>`); Chapters 3 to 18 have none.
 

@@ -42,7 +42,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 16: Ensemble Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how tiny forward stagewise updates trace $L_1$-regularized coefficient paths, why high-dimensional prediction favors the bet-on-sparsity principle, and how importance sampled learning ensembles combine randomized shallow trees through nonnegative lasso post-processing across `97` surgical patients and `4,601` emails. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 16: Ensemble Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how forward stagewise regression traces lasso paths, why high-dimensional problems favor sparse methods, and how a lasso can combine randomized trees, using 97 surgical patients and 4,601 emails. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -80,7 +80,7 @@ analysis_files
 
 ###
 
-Every ensemble method tackles two distinct jobs: inducing a diverse pool of weak base learners on the training sample, then aggregating their outputs into one composite predictor. Even Dietterich and Bakiri's (`1995`) redundant binary output-coding committees for multiclass recognition gain accuracy primarily through variance reduction across distinct binary subproblems (James and Hastie, `1998`).
+Every ensemble method does two jobs. It builds a varied set of simple models from the training data, and then it combines their predictions into one.
 
 ### Exercise 2
 
@@ -111,7 +111,7 @@ library(scales)
 
 ###
 
-Attaching **tidyverse** loads **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for tabular pipelines and graphics. Alongside them, **glmnet** fits coordinate-descent lasso, ridge, and sign-constrained paths, while **rpart** grows recursive binary partition trees that serve as ensemble basis functions.
+**glmnet** fits lasso and ridge paths, including paths whose coefficients must stay positive, and **rpart** grows the trees that serve as an ensemble's building blocks.
 
 ### Exercise 3
 
@@ -138,11 +138,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Viewing an ensemble $f(x) = \alpha_0 + \sum_{k=1}^K \alpha_k T_k(x)$ as a linear expansion over a huge dictionary of candidate trees turns model combination into high-dimensional penalized estimation. Because $K$ can easily exceed the sample size $N$ by orders of magnitude, choosing between $L_1$ and $L_2$ shrinkage governs whether the combined predictor generalizes or overfits.
+An ensemble can be written as a weighted sum of trees, which turns combining models into a regression with one coefficient per tree. With far more trees than data points, the choice of penalty decides whether the result generalizes.
 
 ## Forward stagewise paths and the bet on sparsity
 
-Gradient boosting with a small learning rate builds an additive predictor through tiny greedy residual updates, mirroring incremental forward stagewise regression. This section compares forward stagewise updates against exact **glmnet** lasso and ridge paths on `prostate.csv`, then tests the high-dimensional bet-on-sparsity principle across sparse and dense truth regimes.
+Gradient boosting with a small learning rate behaves much like forward stagewise regression, which takes many tiny steps. This section compares that method with the lasso and ridge on `prostate.csv`, then tests the bet-on-sparsity principle by simulation.
 
 ### Exercise 1
 
@@ -169,11 +169,11 @@ prostate.csv
 
 ###
 
-Before moving to dictionaries of thousands of trees, Chapter 16 benchmarks forward stagewise fitting on `prostate.csv`, treating the `8` clinical predictors (`lcavol` through `pgg45`) across `67` training and `30` test patients as a compact, correlated dictionary where exact least-squares and **glmnet** solutions can be computed directly.
+`prostate.csv` has 8 clinical inputs for 67 training and 30 test patients. With so few inputs, the exact least-squares and **glmnet** answers are easy to compute and compare.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/prostate.csv` without column-type messages, standardizes the `8` training predictors (`train == TRUE`) via `scale()` and centers `lpsa` around its training mean, fits unpenalized ordinary least squares (`lm(y_tr ~ X_tr - 1)`), and displays a tibble with `predictor`, `ols_coef`, and `abs_coef` rounded to `3` decimal places. Render.
+Add a new chunk that reads `data/prostate.csv`, standardizes the 8 inputs of the training patients, and centers `lpsa`. Fit least squares with no intercept, and show each input's coefficient and its absolute value. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -181,7 +181,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/prostate.csv without column-type messages, standardizes the 8 training predictors (train == TRUE) via scale() and centers lpsa around its training mean, fits unpenalized ordinary least squares (lm(y_tr ~ X_tr - 1)), and displays a tibble with predictor, ols_coef, and abs_coef rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that reads data/prostate.csv, standardizes the 8 inputs of the training patients, and centers lpsa. Fit least squares with no intercept, and show each input's coefficient and its absolute value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -207,11 +207,11 @@ tibble(
 
 ###
 
-On standardized training inputs, `lcavol` (`0.716`), `svi` (`0.310`), `lweight` (`0.293`), `lcp` (`-0.289`), and `pgg45` (`0.277`) carry the largest magnitudes, summing to a total least-squares $L_1$ norm $\sum_{k=1}^8 |\hat{\alpha}_k(0)| = 2.260$. That unpenalized endpoint corresponds to $\lambda = 0$ (or $M \to \infty$ steps) on a regularization path.
+`lcavol` has the largest coefficient, 0.716, and the absolute values sum to 2.260. This unpenalized fit is the far end of every regularization path that follows.
 
 ### Exercise 3
 
-Implement Forward Stagewise Linear Regression (`M = 250` iterations of step size `eps = 0.01`) starting at $\check{\alpha} = 0$: at each step, select the single predictor $k^*$ maximizing $|X_k^\top r|$ against current residuals $r = y - X\check{\alpha}$ and nudge $\check{\alpha}_{k^*}$ by `0.01 * sign(X_{k^*}^T r)`. Replace the code in that chunk to track milestones at `step = 0, 50, 100, 150, 200, 250`, displaying `step`, `arc_length` (`step * 0.01`), `l1_norm` (`2` decimals), `n_active`, `train_mse` (`2` decimals), and `test_mse` (`2` decimals, using training centers and scales on `!train`). Render.
+Replace the code in that chunk so that it runs forward stagewise regression for 250 steps of size 0.01, each step nudging the input most correlated with the residuals. Every 50 steps, show the path length, L1 norm, number of active inputs, and training and test MSE. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -219,7 +219,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-3
 #| echo: false
 learnr2::question(
-  "Implement Forward Stagewise Linear Regression (M = 250 iterations of step size eps = 0.01) starting at alpha = 0: at each step, select the single predictor maximizing |X_k^T r| against current residuals and nudge that coordinate by 0.01 * sign(X_k^T r). Replace the code in that chunk to track milestones at step = 0, 50, 100, 150, 200, 250, displaying step, arc_length, l1_norm, n_active, train_mse, and test_mse (rounded to 2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it runs forward stagewise regression for 250 steps of size 0.01, each step nudging the input most correlated with the residuals. Every 50 steps, show the path length, L1 norm, number of active inputs, and training and test MSE. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -271,11 +271,11 @@ map_dfr(c(0, 50, 100, 150, 200, 250), \(s) {
 
 ###
 
-Cumulative $L_1$ arc-length (`arc_length = step * 0.01`) matches `l1_norm` through `step = 200` (`2.00` vs `2.00`) while every active slope moves monotonically outward from zero, then pulls ahead at `step = 250` (`2.50` vs `2.24`) once correlated clinical variables reverse step signs. Held-out `test_mse` bottoms out midway along the path at `step = 100` (`0.45` with `5` active predictors) before rising to `0.52` near the full least-squares fit.
+Test MSE is lowest at step 100, with 5 active inputs, and rises as the path nears least squares. Until late in the path, every step moves a coefficient away from zero, so the L1 norm grows by exactly 0.01 per step.
 
 ### Exercise 4
 
-Compare that `step = 100` forward stagewise vector (`l1_norm = 1.00`) side-by-side against exact **glmnet** lasso (`alpha = 1`) and ridge (`alpha = 0`) paths (`standardize = FALSE, intercept = FALSE`) matched to the same $L_1$ budget of `1.00`, alongside `ols`. Replace the code in that chunk to display `predictor`, `stagewise`, `lasso`, `ridge`, and `ols` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it compares the stagewise coefficients at step 100 with the **glmnet** lasso and ridge coefficients that have the same L1 norm, 1.00, and with least squares. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -283,7 +283,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-4
 #| echo: false
 learnr2::question(
-  "Compare that step = 100 forward stagewise vector (l1_norm = 1.00) side-by-side against exact glmnet lasso (alpha = 1) and ridge (alpha = 0) paths (standardize = FALSE, intercept = FALSE) matched to the same L1 budget of 1.00, alongside ols. Replace the code in that chunk to display predictor, stagewise, lasso, ridge, and ols rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares the stagewise coefficients at step 100 with the glmnet lasso and ridge coefficients that have the same L1 norm, 1.00, and with least squares. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -331,17 +331,17 @@ tibble(
 
 ###
 
-At $L_1 = 1.00$, `100` greedy $\varepsilon = 0.01$ increments (`lcavol = 0.570`, `lweight = 0.210`, `svi = 0.140`, `lbph = 0.050`, `pgg45 = 0.030`) agree with exact lasso (`0.569`, `0.210`, `0.135`, `0.056`, `0.034`) within `0.006` on every single variable and keep `age`, `lcp`, and `gleason` at exact `0`! By contrast, $L_2$ ridge spreads budget across all `8` predictors, shrinking `lcavol` down to `0.278` and even assigning `+0.079` to collinear `lcp` (whose multivariable OLS slope is `-0.289`).
+The stagewise and lasso coefficients agree to within 0.006, and both keep `age`, `lcp`, and `gleason` at exactly 0. Ridge spreads the same budget across all 8 inputs.
 
 ### Exercise 5
 
-In your own words, restate how forward stagewise regression updates coefficients at each step and how its path compares with the lasso and ridge on `prostate.csv`.
+In your own words, how do the forward stagewise coefficients compare with the lasso and ridge coefficients?
 
 ```{r}
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-5
 #| echo: false
 learnr2::question(
-  "In your own words, restate how forward stagewise regression updates coefficients at each step and how its path compares with the lasso and ridge on prostate.csv.",
+  "In your own words, how do the forward stagewise coefficients compare with the lasso and ridge coefficients?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -352,20 +352,15 @@ learnr2::question(
 
 ###
 
-Forward stagewise regression starts with all coefficients at zero and at each step increments only the single predictor most strongly correlated with the current residuals by a tiny step $\varepsilon = 0.01$. After `100` steps (`L1` norm `1.00`), its five nonzero estimates and three exact zeros (`age`, `lcp`, `gleason`) nearly match the exact **glmnet** lasso solution and reach the lowest test MSE (`0.45`), whereas ridge keeps all eight predictors nonzero and shrinks `lcavol` much harder (`0.278` vs `0.570`).
+The stagewise coefficients nearly match the lasso's, and both set three inputs to exactly zero. Ridge keeps all eight inputs and shrinks `lcavol` much more.
 
 ###
 
-As $\varepsilon \to 0$, infinitesimal forward stagewise ($FS_0$) solves a *monotone lasso* differential equation that maximizes loss reduction per unit of $L_1$ arc-length (Efron et al., `2004`, and Hastie et al., `2007`), explaining why gradient tree boosting with small shrinkage $\nu$ acts like monotone $L_1$-penalized regression over all candidate trees.
+As the step size shrinks toward zero, forward stagewise regression traces a monotone version of the lasso path. That is why boosting with a small learning rate acts like an L1-penalized regression on all possible trees.
 
 ### Exercise 6
 
-Why does boosting's implicit $L_1$ penalty beat $L_2$ kernel procedures so often in high dimensions? Add a dedicated simulation chunk to `analysis.qmd` (`set.seed(1606)`) running `R_reps = 10` draws with `N_train = 80`, `N_test = 500`, and `p = 50` independent standard Gaussian features under two truth regimes calibrated to equal signal variance `4` and Gaussian noise variance `2` (`noise_sd = sqrt(2)`, signal-to-noise ratio `2`):
-
-- `"Sparse (5 of 50 Nonzero)"`: `5` coefficients equal `sqrt(4 / 5)` (`0.894`) and `45` equal `0`.
-- `"Dense (50 of 50 Nonzero)"`: all `50` coefficients equal `sqrt(4 / 50)` (`0.283`).
-
-Fit `5`-fold `cv.glmnet(..., nfolds = 5, nlambda = 40)` for `"Lasso (L1)"` (`alpha = 1`) and `"Ridge (L2)"` (`alpha = 0`), save the `40`-row tibble as `bet_sim`, and display `rep == 1` (`test_mse` rounded to `2` decimals, `pct_explained` to `3` decimals). Render.
+Add a new chunk that, with seed 1606, simulates 10 datasets of 80 training and 500 test rows with 50 standard normal inputs. Use two truths with signal variance 4 and noise variance 2: 5 equal nonzero coefficients, or 50 equal ones. Fit lasso and ridge to each, with 5-fold cross-validation over 40 penalties. Save the results as `bet_sim`, and show the first draw. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -373,7 +368,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-6
 #| echo: false
 learnr2::question(
-  "Add a dedicated simulation chunk to analysis.qmd (set.seed(1606)) running R_reps = 10 draws with N_train = 80, N_test = 500, and p = 50 independent standard Gaussian features under two truth regimes calibrated to equal signal variance 4 and noise variance 2 (noise_sd = sqrt(2)): \"Sparse (5 of 50 Nonzero)\" and \"Dense (50 of 50 Nonzero)\". Fit 5-fold cv.glmnet(..., nfolds = 5, nlambda = 40) for \"Lasso (L1)\" (alpha = 1) and \"Ridge (L2)\" (alpha = 0), save the 40-row tibble as bet_sim, and display rep == 1 (test_mse to 2 decimals, pct_explained to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that, with seed 1606, simulates 10 datasets of 80 training and 500 test rows with 50 standard normal inputs. Use two truths with signal variance 4 and noise variance 2: 5 equal nonzero coefficients, or 50 equal ones. Fit lasso and ridge to each, with 5-fold cross-validation over 40 penalties. Save the results as bet_sim, and show the first draw. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -438,13 +433,15 @@ bet_sim |>
   )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Calibrating both coefficient vectors so $\operatorname{Var}(X^\top \beta) = 4$ and $\operatorname{Var}(\varepsilon) = 2$ gives both worlds the exact same `2.00` irreducible noise floor and `6.00` total outcome variance (`pct_explained` ceiling of $4 / 6 = 0.667$), isolating coefficient sparsity from overall signal strength.
+Both truths have the same signal variance, 4, and noise variance, 2, so the best possible test MSE is 2 in each. The only difference between them is how the signal is spread across the inputs.
 
 ### Exercise 7
 
-Start a new working chunk below `bet_sim` in `analysis.qmd` that summarizes `bet_sim` across all `10` replicates by `regime` and `penalty`, displaying `mean_mse` (`2` decimals), `median_mse` (`2` decimals), `sd_mse` (`2` decimals), `mean_pct_explained` (`3` decimals), and `mean_active` (`1` decimal). Render.
+Start a new chunk that summarizes `bet_sim` over all 10 draws for each truth and penalty: the mean, median, and standard deviation of test MSE, the mean share of variance explained, and the mean number of active inputs. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -452,7 +449,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-7
 #| echo: false
 learnr2::question(
-  "Start a new working chunk below bet_sim in analysis.qmd that summarizes bet_sim across all 10 replicates by regime and penalty, displaying mean_mse (2 decimals), median_mse (2 decimals), sd_mse (2 decimals), mean_pct_explained (3 decimals), and mean_active (1 decimal). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that summarizes bet_sim over all 10 draws for each truth and penalty: the mean, median, and standard deviation of test MSE, the mean share of variance explained, and the mean number of active inputs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -476,11 +473,11 @@ bet_sim |>
 
 ###
 
-Under `"Sparse (5 of 50 Nonzero)"`, `"Lasso (L1)"` achieves `mean_mse = 2.78` (`53.7%` of test variance explained, averaging `19.9` active predictors) while `"Ridge (L2)"` lags badly at `3.86` (`35.6%`). Under `"Dense (50 of 50 Nonzero)"`, `"Ridge (L2)"` beats `"Lasso (L1)"` (`3.55` vs `4.49`), yet `80` noisy observations cannot pinpoint `50` small effects accurately so even Bayes-matched ridge (`3.55`) stays far worse than sparse lasso (`2.78`)!
+With a sparse truth, the lasso's mean test MSE is 2.78 against 3.86 for ridge. With a dense truth ridge wins, but its 3.55 is still worse than the lasso's sparse result.
 
 ### Exercise 8
 
-Check how consistently that reversal holds draw-by-draw across the `10` simulated datasets. Replace the code in that working chunk to pivot `test_mse` wider by `penalty` and summarize `lasso_wins` (count of draws where `Lasso (L1) < Ridge (L2)`) and `mean_mse_gap` (`mean(Ridge - Lasso)`, `2` decimals) by `regime`. Render.
+Replace the code in that chunk so that it counts, for each truth, how many of the 10 draws the lasso wins, along with the mean gap between ridge's test MSE and the lasso's. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -488,7 +485,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-8
 #| echo: false
 learnr2::question(
-  "Check how consistently that reversal holds draw-by-draw across the 10 simulated datasets. Replace the code in that working chunk to pivot test_mse wider by penalty and summarize lasso_wins (count of draws where Lasso (L1) < Ridge (L2)) and mean_mse_gap (mean(Ridge - Lasso), 2 decimals) by regime. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it counts, for each truth, how many of the 10 draws the lasso wins, along with the mean gap between ridge's test MSE and the lasso's. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -511,11 +508,11 @@ bet_sim |>
 
 ###
 
-`"Lasso (L1)"` wins all `10` out of `10` sparse draws by `1.08` MSE units on average, while `"Ridge (L2)"` wins all `10` dense draws (`mean_mse_gap = -0.94`). That asymmetry anchors Friedman, Hastie, and Tibshirani's *bet on sparsity* maxim: favor $L_1$ procedures that excel when the true signal is sparse, because when the true signal is dense relative to sample size, every estimator performs poorly anyway.
+Each penalty wins all 10 draws in its own setting. This is the bet on sparsity: use L1 methods, because they do well when the truth is sparse, and no method does well when it is dense.
 
 ### Exercise 9
 
-Isolate reducible estimation error above the `2.00` irreducible Gaussian noise variance ($\sigma^2 = 2$). Replace the code in that working chunk to compute `mean_mse` (`2` decimals), `excess_mse` (`mean(test_mse) - 2`, `2` decimals), and `excess_multiple` (each cell's unrounded excess MSE divided by sparse lasso's unrounded excess MSE, `2` decimals) across the four `regime`-by-`penalty` combinations. Render.
+Replace the code in that chunk so that it subtracts the noise variance of 2 from each mean test MSE, and shows each excess as a multiple of the sparse lasso's excess. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -523,7 +520,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-9
 #| echo: false
 learnr2::question(
-  "Isolate reducible estimation error above the 2.00 irreducible Gaussian noise variance. Replace the code in that working chunk to compute mean_mse (2 decimals), excess_mse (mean(test_mse) - 2, 2 decimals), and excess_multiple (each cell's unrounded excess MSE divided by sparse lasso's unrounded excess MSE, 2 decimals) across the four regime-by-penalty combinations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it subtracts the noise variance of 2 from each mean test MSE, and shows each excess as a multiple of the sparse lasso's excess. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -549,11 +546,11 @@ bet_sim |>
 
 ###
 
-Subtracting the `2.00` noise floor reveals the full penalty gap: sparse lasso incurs only `0.78` units of reducible estimation error (`1.00x`), whereas sparse ridge incurs `1.86` (`2.38x`) and even dense ridge incurs `1.55` (`1.97x` — nearly double sparse lasso's estimation error!). Sparseness is always relative to training sample size $N$, dictionary size $p$, and noise-to-signal ratio.
+Above the noise floor, the sparse lasso's excess error is 0.78, while dense ridge's is nearly twice as large. Whether a truth counts as sparse depends on the sample size, the number of inputs, and the noise.
 
 ### Exercise 10
 
-Make a rough boxplot-and-point chart from `bet_sim` plotting `test_mse` (vertical) against `penalty` (horizontal, colored by `penalty`), faceted by `regime` (`Sparse` vs `Dense`), with a horizontal dashed line at the irreducible noise floor `yintercept = 2`. Render.
+Make a rough boxplot of `test_mse` from `bet_sim` by penalty, with one panel per truth and a dashed line at the noise floor of 2. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -561,7 +558,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-10
 #| echo: false
 learnr2::question(
-  "Make a rough boxplot-and-point chart from bet_sim plotting test_mse (vertical) against penalty (horizontal, colored by penalty), faceted by regime (Sparse vs Dense), with a horizontal dashed line at the irreducible noise floor yintercept = 2. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough boxplot of test_mse from bet_sim by penalty, with one panel per truth and a dashed line at the noise floor of 2. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -585,11 +582,11 @@ bet_sim |>
 
 ###
 
-Plotting all `10` replicate draws per cell shows zero distributional overlap in the sparse panel (`Lasso` clustered tightly around `2.68` vs `Ridge` around `3.81`), and makes visually obvious that dense ridge's entire distribution (`3.56` median) sits nearly a full MSE unit above sparse lasso.
+In the sparse panel, the lasso and ridge boxes do not overlap at all. Even the dense ridge results sit well above the sparse lasso results.
 
 ### Exercise 11
 
-Polish that Bet-on-Sparsity comparison into a publication-ready graphic. Order the facets `"Sparse Truth (5 of 50 Active)"` on the left and `"Dense Truth (50 of 50 Active)"` on the right, overlay boxplots with replicate points, add a labeled or clearly referenced dashed horizontal line at `y = 2.0` (`Irreducible Noise Floor = 2.00`), apply `theme_minimal()` with `legend.position = "none"` (since x-axis labels name each penalty directly), and add a title, a takeaway subtitle citing mean test MSEs (`2.78` vs `3.86` in Sparse and `3.55` vs `4.49` in Dense), clear axis labels, and a simulation source caption. Render.
+Polish that plot. Put the sparse panel on the left, show each draw as a point over the boxes, label the noise floor, and drop the legend. Add a title, a subtitle with the main takeaway, axis labels, a caption, and `theme_minimal()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -597,7 +594,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: forward-stagewise-paths-and-the-bet-on-sparsity-11
 #| echo: false
 learnr2::question(
-  "Polish that Bet-on-Sparsity comparison into a publication-ready graphic. Order the facets \"Sparse Truth (5 of 50 Active)\" on the left and \"Dense Truth (50 of 50 Active)\" on the right, overlay boxplots with replicate points, keep the dashed horizontal line at y = 2.0 for the irreducible noise floor, apply theme_minimal() with legend.position = \"none\", and add a title, a takeaway subtitle citing mean test MSEs (2.78 vs 3.86 in Sparse and 3.55 vs 4.49 in Dense), clear axis labels, and a simulation source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Put the sparse panel on the left, show each draw as a point over the boxes, label the noise floor, and drop the legend. Add a title, a subtitle with the main takeaway, axis labels, a caption, and theme_minimal(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -637,7 +634,7 @@ bet_sim |>
 
 ###
 
-Support vector machines and kernel ridge regression rely on $L_2$ penalties so inner-product kernels avoid explicit basis search, whereas boosted trees pay the computational cost of forward greedy search to reap $L_1$ sparsity whenever a small subset of basis interactions drives the signal.
+Support vector machines and kernel ridge regression use L2 penalties, which let them avoid searching over basis functions. Boosted trees pay for a greedy search instead, and gain the sparsity of L1.
 
 ### Exercise 12
 
@@ -658,11 +655,11 @@ learnr2::question(
 
 ###
 
-The two-panel boxplot and jittered-point chart compares held-out test mean squared error for cross-validated $L_1$ lasso and $L_2$ ridge across ten simulated datasets with `80` training rows and `50` predictors, above a dashed `2.00` irreducible noise floor. In the left panel (`Sparse Truth`, `5` active predictors), lasso beats ridge in every single draw (`2.78` vs `3.86` mean MSE), while in the right panel (`Dense Truth`, `50` active predictors), ridge beats lasso (`3.55` vs `4.49`) yet both methods remain high above the `2.00` floor because `80` observations cannot accurately estimate `50` dense parameters.
+The graphic compares the test MSE of the lasso and ridge over ten simulated datasets, with a dashed line at the noise floor of 2. With a sparse truth the lasso wins every draw, 2.78 against 3.86 on average, and with a dense truth ridge wins, 3.55 against 4.49.
 
 ###
 
-For two-class classification under exponential or binomial-deviance loss, boosted classifiers trace an $L_1$-regularized monotone path toward an $L_1$-margin-maximizing configuration (Schapire et al., `1998`, and Rosset et al., `2004`), which explains why early stopping via cross-validation prevents late-stage overfitting on noisy boundaries.
+For classification, boosting follows an L1 path toward the classifier with the largest L1 margin. Stopping early, with the number of steps chosen by cross-validation, keeps it from overfitting noisy boundaries.
 
 ### Exercise 13
 
@@ -694,11 +691,11 @@ e4f5g6h Initial setup
 
 ###
 
-Rather than retaining thousands of correlated trees from boosting or random forests, Friedman and Popescu (`2003`) separate randomized tree generation from $L_1$ weight estimation to build compact, high-accuracy ensembles.
+Friedman and Popescu, in 2003, split ensemble building into two steps: grow many randomized trees, then choose their weights with an L1 penalty. The result keeps only a small set of the trees.
 
 ## Importance sampled ensembles and lasso post-processing
 
-Importance Sampled Learning Ensembles (ISLE) first induce a finite dictionary $T_L = \{T_1(x), \dots, T_M(x)\}$ of diverse shallow trees on random subsamples without replacement, then fit a nonnegative lasso path to prune away redundant trees and reweight the survivors. This section builds a `150`-tree ISLE dictionary on `spam.csv` (`3,065` training and `1,536` test messages) and benchmarks sparse nonnegative lasso committees against unweighted averaging and single pruned trees.
+Importance sampled learning ensembles (ISLE) grow many small trees on random subsamples, then use a nonnegative lasso to drop redundant trees and reweight the rest. This section builds a 150-tree ISLE on `spam.csv` and compares it with a plain average of trees and with single trees.
 
 ### Exercise 1
 
@@ -725,16 +722,11 @@ prostate.csv  spam.csv
 
 ###
 
-Friedman and Popescu motivate ISLE through numerical quadrature over an integral representation $f(x) = \int \beta(\gamma) b(x, \gamma)\,d\gamma$, where $\gamma$ indexes split variables, thresholds, and leaf values. Subsampling training rows introduces controlled randomness so candidate basis trees $b(x, \gamma_m)$ cover distinct regions of predictor space before lasso post-processing assigns quadrature weights $\hat{\alpha}_m$.
+Each tree in the ensemble is one candidate basis function. Growing each tree on a random subsample spreads the trees over different parts of the input space before the lasso decides how much each one counts.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` (`set.seed(1606)`) that reads `data/spam.csv` without column-type messages, splits into `spam_tr` (`test == 0`, `3,065` emails) and `spam_te` (`test == 1`, `1,536` emails), and benchmarks two single-tree baselines on `spam_te`:
-
-- `"Single Depth-3 Tree"`: `rpart(spam ~ ., method = "anova", maxdepth = 3, cp = 0, xval = 0)` thresholded at `0.5`.
-- `"Pruned CART Tree"`: `rpart(factor(spam) ~ ., method = "class", cp = 0.001, maxcompete = 0, maxsurrogate = 0)` pruned at minimum `10`-fold `xerror`.
-
-Display `model`, `leaves`, and `test_error` rounded to `3` decimal places. Render.
+Add a new chunk that, with seed 1606, reads `data/spam.csv` and splits it into `spam_tr` and `spam_te` using `test`. Show the number of leaves and the test error of a single depth-3 regression tree and of a classification tree pruned by cross-validation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -742,7 +734,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd (set.seed(1606)) that reads data/spam.csv without column-type messages, splits into spam_tr (test == 0, 3,065 emails) and spam_te (test == 1, 1,536 emails), and benchmarks two single-tree baselines on spam_te: \"Single Depth-3 Tree\" (maxdepth = 3 regression tree thresholded at 0.5) and \"Pruned CART Tree\" (cp = 0.001 pruned at minimum 10-fold xerror). Display model, leaves, and test_error rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that, with seed 1606, reads data/spam.csv and splits it into spam_tr and spam_te using test. Show the number of leaves and the test error of a single depth-3 regression tree and of a classification tree pruned by cross-validation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -780,11 +772,11 @@ tibble(
 
 ###
 
-A standalone `8`-leaf depth-`3` tree misclassifies `13.5%` (`0.135`) of held-out emails, and even a `14`-leaf cross-validated CART tree misclassifies `9.0%` (`0.090`). Shallow `maxdepth = 3` trees capture up to three-way token interactions per branch, making them expressive yet low-variance building blocks for an ensemble dictionary.
+The depth-3 tree misclassifies 13.5% of test emails, and the pruned tree 9.0%. A depth-3 tree can capture interactions among up to three inputs, yet it varies little from sample to sample.
 
 ### Exercise 3
 
-Extend that chunk in `analysis.qmd` into a reusable ISLE dictionary builder (`set.seed(1606)` placed immediately before the `150`-tree loop so `pred_cart` and `pred_d3` stay available too). Grow `M_trees = 150` shallow **rpart** trees (`maxdepth = 3, cp = 0, xval = 0, maxcompete = 0, maxsurrogate = 0`), each fitted on a `50%` random subsample without replacement (`eta = 0.5`, `1,532` rows) and `10` randomly sampled candidate predictors, recording each tree's root split variable in `root_vars` and storing predictions in `T_train` (`3,065 x 150`) and `T_test` (`1,536 x 150`). Print a one-row dimension summary (`train_rows`, `train_cols`, `test_rows`, `test_cols`). Render.
+Extend that chunk so that, after setting the seed to 1606 again, it grows 150 depth-3 regression trees, each on a random half of the training rows and 10 random inputs. Store their predictions in `T_train` and `T_test`, and each tree's root split input in `root_vars`. Show the sizes of `T_train` and `T_test`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -792,7 +784,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-3
 #| echo: false
 learnr2::question(
-  "Extend that chunk in analysis.qmd into a reusable ISLE dictionary builder (with set.seed(1606) placed immediately before the 150-tree loop). Grow M_trees = 150 shallow rpart trees (maxdepth = 3, cp = 0, xval = 0, maxcompete = 0, maxsurrogate = 0), each fitted on a 50% random subsample without replacement (eta = 0.5, 1,532 rows) and 10 randomly sampled candidate predictors, recording root_vars and storing predictions in T_train (3,065 x 150) and T_test (1,536 x 150). Print train_rows, train_cols, test_rows, and test_cols. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Extend that chunk so that, after setting the seed to 1606 again, it grows 150 depth-3 regression trees, each on a random half of the training rows and 10 random inputs. Store their predictions in T_train and T_test, and each tree's root split input in root_vars. Show the sizes of T_train and T_test. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -831,13 +823,15 @@ tibble(
 )
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Friedman and Hall (`2007`) show that subsampling half the training rows *without* replacement ($\eta = 0.5$) injects the same resampling variance as a full-size bootstrap sample *with* replacement ($\eta = 1$) at half the computational cost. Pairing $\eta = 0.5$ with `10` random candidate columns widens the ensemble's characteristic sampling width $\sigma = E_S[Q(\gamma) - Q(\gamma^*)]$ so trees explore distinct token combinations rather than cloning `charDollar` at every root.
+A half-sample drawn without replacement adds about as much randomness as a full bootstrap sample, at half the cost. Choosing 10 random inputs per tree keeps the trees from all splitting on `charDollar` first.
 
 ### Exercise 4
 
-Start a new working chunk below the dictionary chunk in `analysis.qmd` that audits the `150` candidate trees in `T_train` and `T_test`: display `n_trees`, `mean_single_err` (mean individual test error at the `0.5` cutoff), `min_single_err`, `mean_pair_cor` (mean off-diagonal correlation in `cor(T_train)`), and `unweighted_avg_err` (test error of `rowMeans(T_test) > 0.5`), rounded to `3` decimal places. Render.
+Start a new chunk that describes the 150 trees: their mean and best single test error, their mean pairwise correlation, and the test error of their plain average. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -845,7 +839,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-4
 #| echo: false
 learnr2::question(
-  "Start a new working chunk below the dictionary chunk in analysis.qmd that audits the 150 candidate trees in T_train and T_test: display n_trees, mean_single_err, min_single_err, mean_pair_cor, and unweighted_avg_err (test error of rowMeans(T_test) > 0.5), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that describes the 150 trees: their mean and best single test error, their mean pairwise correlation, and the test error of their plain average. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -870,17 +864,11 @@ tibble(
 
 ###
 
-Individually, these randomized depth-`3` trees average `19.3%` test error (`min = 12.6%`) with moderate pairwise correlation (`0.597`). Averaging all `150` equally slashes variance and cuts error in half to `9.5%` (`0.095`), yet still trails the single `14`-leaf pruned tree (`0.090`) because equal weights cannot reduce the high bias of shallow depth-`3` learners!
+A single tree averages 19.3% test error, and the plain average of all 150 cuts that to 9.5%. Averaging reduces variance but not bias, so it still trails the pruned tree.
 
 ### Exercise 5
 
-Apply nonnegative lasso post-processing (`glmnet()` with `alpha = 1, lower.limits = 0`) to solve
-
-$$
-\hat{\alpha}(\lambda) = \arg\min_{\alpha_0,\, \alpha_m \ge 0} \sum_{i=1}^{N} \left(y_i - \alpha_0 - \sum_{m=1}^{150} \alpha_m T_m(x_i)\right)^2 + \lambda \sum_{m=1}^{150} \alpha_m
-$$
-
-across the regularization path (`set.seed(1606)`, `5`-fold `cv.glmnet()`). Replace the code in that working chunk to summarize the path by `active_trees` (`df > 0`), filter to `active_trees %in% c(2, 5, 9, 15, 20, 25, 32, 33)`, and display `active_trees`, `lambda` (`4` decimals), `weight_sum` (`3` decimals), `train_error` (`3` decimals), and `test_error` (`3` decimals). Render.
+Replace the code in that chunk so that it fits a lasso to the tree predictions with all weights kept nonnegative, using 5-fold cross-validation and seed 1606. Show the penalty, total weight, and training and test error at 2, 5, 9, 15, 20, 25, 32, and 33 active trees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -888,7 +876,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-5
 #| echo: false
 learnr2::question(
-  "Apply nonnegative lasso post-processing (set.seed(1606), cv.glmnet(T_train, spam_tr$spam, alpha = 1, lower.limits = 0, nfolds = 5)). Replace the code in that working chunk to summarize the path by active_trees (df > 0), filter to active_trees %in% c(2, 5, 9, 15, 20, 25, 32, 33), and display active_trees, lambda (4 decimals), weight_sum (3 decimals), train_error (3 decimals), and test_error (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits a lasso to the tree predictions with all weights kept nonnegative, using 5-fold cross-validation and seed 1606. Show the penalty, total weight, and training and test error at 2, 5, 9, 15, 20, 25, 32, and 33 active trees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -924,11 +912,11 @@ tibble(
 
 ###
 
-Supervised nonnegative lasso weights reduce both variance *and* shallow-tree bias: held-out `test_error` plunges from `0.387` (`2` trees) to `0.083` (`15` trees), `0.068` (`25` trees), and `0.062` (`6.2%`) at `33` active trees (`weight_sum = 1.500`, paired with a negative intercept $\hat{\alpha}_0$). That `33`-tree subset beats the unweighted `150`-tree average (`0.095`) by `3.3` percentage points while discarding `117` redundant trees (`78%` compression)!
+Test error falls to 0.062 at 33 active trees, well below the plain average's 0.095. The lasso keeps only 33 of the 150 trees, and choosing the weights reduces bias as well as variance.
 
 ### Exercise 6
 
-Inspect which individual trees receive the largest weights at the `5`-fold CV minimum (`s = "lambda.min"`). Replace the code in that working chunk to refit `cv_isle` (`set.seed(1606)`) and display the top `8` nonzero trees sorted by `weight` descending, with `tree_id`, `root_feature` (from `root_vars`), `weight` (`3` decimals), and `single_test_err` (`3` decimals). Render.
+Replace the code in that chunk so that it refits the cross-validated lasso with seed 1606 and shows the 8 trees with the largest weights, with each tree's root input and its own test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -936,7 +924,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-6
 #| echo: false
 learnr2::question(
-  "Inspect which individual trees receive the largest weights at the 5-fold CV minimum (s = \"lambda.min\"). Replace the code in that working chunk to refit cv_isle (set.seed(1606)) and display the top 8 nonzero trees sorted by weight descending, with tree_id, root_feature (from root_vars), weight (3 decimals), and single_test_err (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it refits the cross-validated lasso with seed 1606 and shows the 8 trees with the largest weights, with each tree's root input and its own test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -964,11 +952,11 @@ tibble(
 
 ###
 
-Look at `tree_id = 117` (`root_feature = "hp"`): it receives the single largest ensemble weight (`0.272`, more than double second-place `remove` at `0.130`) despite a mediocre standalone test error of `23.3%` (`0.233`)! Across all `33` active trees (`10` distinct root features), the lasso rewards *complementary basis coverage* — pairing workplace legitimate-mail detectors (`hp`) with promotional spam detectors (`remove`, `capitalLong`, `charDollar`, `charExclamation`).
+The largest weight, 0.272, goes to a tree rooted on `hp` whose own test error is a poor 23.3%. The lasso rewards trees that add something new, such as one that spots legitimate work email.
 
 ### Exercise 7
 
-Compare all five classifiers side-by-side on the `1,536` held-out test messages: `"Single Depth-3 Tree"`, `"Unweighted 150-Tree Average"`, `"Pruned CART Tree (14 Leaves)"`, `"ISLE Nonnegative Lasso (1-SE)"`, and `"ISLE Nonnegative Lasso (CV-Min)"`. Replace the code in that working chunk to display `model`, `active_trees`, `test_error`, `false_pos_rate`, and `false_neg_rate` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it compares the depth-3 tree, the plain average, the pruned tree, and the two lasso ensembles chosen by cross-validation. Show each one's number of trees, test error, false positive rate, and false negative rate. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -976,7 +964,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: importance-sampled-ensembles-and-lasso-post-processing-7
 #| echo: false
 learnr2::question(
-  "Compare all five classifiers side-by-side on the 1,536 held-out test messages: \"Single Depth-3 Tree\", \"Unweighted 150-Tree Average\", \"Pruned CART Tree (14 Leaves)\", \"ISLE Nonnegative Lasso (1-SE)\", and \"ISLE Nonnegative Lasso (CV-Min)\". Replace the code in that working chunk to display model, active_trees, test_error, false_pos_rate, and false_neg_rate rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares the depth-3 tree, the plain average, the pruned tree, and the two lasso ensembles chosen by cross-validation. Show each one's number of trees, test error, false positive rate, and false negative rate. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1010,44 +998,19 @@ list(
 
 ###
 
-`"ISLE Nonnegative Lasso (CV-Min)"` (`33` trees, `test_error = 0.063`) and `"ISLE Nonnegative Lasso (1-SE)"` (`32` trees, `test_error = 0.066`) cut missed spam (`false_neg_rate`) almost in half relative to the unweighted `150`-tree average (`0.108` vs `0.203`) while simultaneously cutting false-positive quarantines nearly in half relative to the `14`-leaf pruned CART tree (`0.035` vs `0.058`).
+The lasso ensemble misses 10.8% of spam, against 20.3% for the plain average, and it flags fewer good emails than the pruned tree.
 
 ### Exercise 8
 
-Describe what this model comparison table shows, and explain why nonnegative lasso post-processing outperforms the unweighted `150`-tree average.
+Replace the code in that chunk so that it compares three ways to weight the trees, each with seed 1606 and 5-fold cross-validation: the nonnegative lasso, a lasso with no sign limit, and a nonnegative ridge. Show each one's active trees, negative weights, and test error. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: importance-sampled-ensembles-and-lasso-post-processing-8
 #| echo: false
 learnr2::question(
-  "Describe what this model comparison table shows, and explain why nonnegative lasso post-processing outperforms the unweighted 150-tree average.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The five-row table compares test error, false-positive rate, and false-negative rate on `1,536` held-out emails across single trees, an unweighted `150`-tree shallow average (`0.095` error), a `14`-leaf pruned CART tree (`0.090`), and cross-validated ISLE nonnegative lasso ensembles (`0.066` at `32` trees and `0.063` at `33` trees). Equal-weight averaging reduces variance across the `150` shallow trees but leaves high bias (`20.3%` missed spam), whereas nonnegative lasso assigns positive weights only to `33` complementary specialist trees, cutting both model size and test error.
-
-###
-
-Friedman and Popescu (`2008`) take dictionary post-processing one step further in *Rule Ensembles* (`RuleFit`): decomposing every internal and terminal node of each tree into simple binary `0/1` conjunction rules $R_m(X)$, pooling those rules with raw linear features $X_j$, and fitting a single lasso across the combined rule-plus-linear dictionary.
-
-### Exercise 9
-
-Test why enforcing nonnegativity (`lower.limits = 0`) matters when post-processing correlated tree predictions (`mean_pair_cor = 0.597`). Replace the code in that working chunk (`set.seed(1606)` before each `5`-fold `cv.glmnet()` call) to compare `"Nonnegative Lasso (L1 >= 0)"`, `"Unconstrained Lasso (L1)"`, and `"Nonnegative Ridge (L2 >= 0)"` at `s = "lambda.min"`, displaying `post_processor`, `active_trees`, `negative_weights`, and `test_error` (`3` decimals). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-9
-#| echo: false
-learnr2::question(
-  "Test why enforcing nonnegativity (lower.limits = 0) matters when post-processing correlated tree predictions. Replace the code in that working chunk (set.seed(1606) before each 5-fold cv.glmnet call) to compare \"Nonnegative Lasso (L1 >= 0)\", \"Unconstrained Lasso (L1)\", and \"Nonnegative Ridge (L2 >= 0)\" at s = \"lambda.min\", displaying post_processor, active_trees, negative_weights, and test_error (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares three ways to weight the trees, each with seed 1606 and 5-fold cross-validation: the nonnegative lasso, a lasso with no sign limit, and a nonnegative ridge. Show each one's active trees, negative weights, and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1056,7 +1019,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-9-answer
+#| label: importance-sampled-ensembles-and-lasso-post-processing-8-answer
 #| echo: true
 set.seed(1606)
 cv_nn_l1 <- cv.glmnet(T_train, spam_tr$spam, alpha = 1, lower.limits = 0, nfolds = 5)
@@ -1084,19 +1047,19 @@ list(
 
 ###
 
-Without `lower.limits = 0`, `"Unconstrained Lasso (L1)"` retains `106` of `150` trees — including `42` negative weights playing tug-of-war against positively correlated neighbors — and still finishes slightly behind `"Nonnegative Lasso (L1 >= 0)"` (`33` trees, `0` negative weights, `test_error = 0.063`). Because every tree in `T_train` already points positively toward `spam`, constraining $\alpha_m \ge 0$ prevents collinear sign cancellation and shrinks the active dictionary by more than two-thirds.
+Without the sign limit, the lasso keeps 106 trees, 42 of them with negative weights that cancel their correlated neighbors. Every tree already points toward spam, so forcing positive weights gives a smaller and slightly better ensemble.
 
-### Exercise 10
+### Exercise 9
 
-Make a rough line-and-point plot of the ISLE nonnegative lasso error trajectory (`train_error` and `test_error` on the vertical axis against `active_trees` on the horizontal axis, filtered to `active_trees >= 5`), adding horizontal dashed lines for the unweighted `150`-tree average (`0.0951`) and the pruned `14`-leaf CART tree (`0.0898`). Render.
+Make a rough line plot of the nonnegative lasso's training and test error against the number of active trees, from 5 trees up. Add dashed lines at the test errors of the plain average and the pruned tree. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-10
+#| label: importance-sampled-ensembles-and-lasso-post-processing-9
 #| echo: false
 learnr2::question(
-  "Make a rough line-and-point plot of the ISLE nonnegative lasso error trajectory (train_error and test_error against active_trees, filtered to active_trees >= 5), adding horizontal dashed lines for the unweighted 150-tree average and the pruned 14-leaf CART tree. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough line plot of the nonnegative lasso's training and test error against the number of active trees, from 5 trees up. Add dashed lines at the test errors of the plain average and the pruned tree. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1107,7 +1070,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-10-answer
+#| label: importance-sampled-ensembles-and-lasso-post-processing-9-answer
 #| echo: true
 #| fig-alt: "Line and point plot of misclassification rate against active_trees from 5 to 34 trees for the ISLE nonnegative lasso path on spam.csv, comparing train_error and test_error against two horizontal dashed benchmark lines near 0.095 and 0.090. Both lasso curves drop steeply from 0.154 at 5 trees past both benchmarks around 15 trees and settle near 0.062 at 33 trees."
 set.seed(1606)
@@ -1135,19 +1098,19 @@ tibble(
 
 ###
 
-Starting the horizontal axis at `5` active trees zooms directly into the `6%` to `16%` misclassification band: by just `15` active trees (`8.3%`), nonnegative lasso already beats both the `150`-tree equal-weight average (`9.5%`) and the `14`-leaf pruned CART tree (`9.0%`), before leveling off near `6.2%` at `32`–`34` trees.
+By 15 active trees, at 8.3% test error, the lasso ensemble already beats both the plain average and the pruned tree. It levels off near 6.2% from 32 trees on.
 
-### Exercise 11
+### Exercise 10
 
-Polish that ISLE post-processing curve into a publication-ready graphic. Label the two trajectories `"Held-Out Test Error (n = 1,536)"` and `"Training Error (n = 3,065)"`, display distinct horizontal reference lines for `"Unweighted 150-Tree Average (9.5%)"` and `"Pruned 14-Leaf CART Tree (9.0%)"`, highlight the `5`-fold CV-selected `33`-tree solution (`6.3%` test error) with a vertical dotted guide, format the vertical axis with `scales::label_percent(accuracy = 1)`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `6.3%` at `33` trees vs `9.5%` and `9.0%`, clear axis titles, and a source caption. Render.
+Polish that plot. Give the two lines and both dashed lines clear labels, mark the 33-tree ensemble chosen by cross-validation, and show the errors as percentages. Add a title, a subtitle with the main takeaway, axis labels, a caption, and `theme_minimal()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-11
+#| label: importance-sampled-ensembles-and-lasso-post-processing-10
 #| echo: false
 learnr2::question(
-  "Polish that ISLE post-processing curve into a publication-ready graphic. Label the two trajectories \"Held-Out Test Error (n = 1,536)\" and \"Training Error (n = 3,065)\", display horizontal reference lines for \"Unweighted 150-Tree Average (9.5%)\" and \"Pruned 14-Leaf CART Tree (9.0%)\", highlight the 5-fold CV-selected 33-tree solution (6.3% test error) with a vertical dotted guide, format the vertical axis as percentages, apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 6.3% at 33 trees vs 9.5% and 9.0%, clear axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Give the two lines and both dashed lines clear labels, mark the 33-tree ensemble chosen by cross-validation, and show the errors as percentages. Add a title, a subtitle with the main takeaway, axis labels, a caption, and theme_minimal(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1158,7 +1121,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-11-answer
+#| label: importance-sampled-ensembles-and-lasso-post-processing-10-answer
 #| echo: true
 #| fig-alt: "Line and point chart of email misclassification rate (%) from 5 to 34 active trees along the ISLE nonnegative lasso path on the Spambase benchmark, comparing Held-Out Test Error (n = 1,536) and Training Error (n = 3,065). Horizontal dashed lines mark the Unweighted 150-Tree Average at 9.5% and Pruned 14-Leaf CART Tree at 9.0%, while a vertical dotted guide at 33 active trees marks the 5-fold CV-selected ensemble at 6.3% test error."
 set.seed(1606)
@@ -1210,14 +1173,14 @@ tibble(
 
 ###
 
-Notice how closely training error (`6.1%`) and held-out test error (`6.3%`) track each other across the entire `5`-to-`34`-tree range: restricting individual learners to shallow `maxdepth = 3` subsamples plus nonnegative $\alpha_m \ge 0$ shrinkage prevents the post-processor from memorizing training noise.
+Training error, 6.1%, and test error, 6.3%, stay close across the whole path. Shallow trees and nonnegative weights keep the ensemble from memorizing noise in the training emails.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: importance-sampled-ensembles-and-lasso-post-processing-12
+#| label: importance-sampled-ensembles-and-lasso-post-processing-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -1231,17 +1194,17 @@ learnr2::question(
 
 ###
 
-The line-and-point chart plots training and held-out test misclassification rates on `spam.csv` against the number of active trees selected by nonnegative lasso post-processing from a `150`-tree shallow ISLE dictionary. Both curves fall rapidly from about `15.4%` at `5` active trees, cross below the `9.5%` unweighted `150`-tree average and `9.0%` pruned CART benchmarks near `15` trees, and reach `6.3%` test error at the `5`-fold cross-validated `33`-tree ensemble marked by the vertical dotted line.
+The graphic shows training and test error against the number of trees the lasso keeps. Both fall quickly from about 15.4% at 5 trees, drop below the plain average's 9.5% and the pruned tree's 9.0% near 15 trees, and reach 6.3% at the 33-tree ensemble.
 
 ###
 
-Across both clinical regression and email classification, Chapter 16 unifies modern ensemble learning under one lens: randomized weak-learner dictionaries supply rich local basis functions, and $L_1$ regularization extracts a sparse, interpretable committee that generalizes when true structure is concentrated in a small fraction of basis directions.
+Both sections make the same point: build a large set of candidate terms, then let an L1 penalty pick a small committee. That works when the true signal lives in a few of the candidates.
 
 ## Summary
 
-This tutorial covered Chapter 16: Ensemble Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how tiny forward stagewise updates trace $L_1$-regularized coefficient paths, why high-dimensional prediction favors the bet-on-sparsity principle, and how importance sampled learning ensembles combine randomized shallow trees through nonnegative lasso post-processing across `97` surgical patients and `4,601` emails.
+This tutorial covered Chapter 16: Ensemble Learning from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You traced forward stagewise and lasso paths for 97 surgical patients, tested the bet on sparsity by simulation, and combined randomized trees with a nonnegative lasso on 4,601 emails.
 
-For primary methodological papers behind the algorithms developed here, read Bradley Efron, Trevor Hastie, Iain Johnstone, and Robert Tibshirani's [*Least Angle Regression*](https://doi.org/10.1214/009053604000000067) in the *Annals of Statistics* and Jerome Friedman and Bogdan Popescu's [*Predictive Learning via Rule Ensembles*](https://doi.org/10.1214/07-AOAS148) in the *Annals of Applied Statistics*.
+For the methods behind this chapter, read Bradley Efron, Trevor Hastie, Iain Johnstone, and Robert Tibshirani's [*Least Angle Regression*](https://doi.org/10.1214/009053604000000067) and Jerome Friedman and Bogdan Popescu's [*Predictive Learning via Rule Ensembles*](https://doi.org/10.1214/07-AOAS148).
 
 ### Exercise 1
 
@@ -1265,7 +1228,7 @@ Your answer should look like `https://github.com/your-github-username/ensemble-l
 
 ###
 
-Your finished Quarto document pairs forward stagewise and **glmnet** regularization paths on `prostate.csv` plus a `50`-predictor Bet-on-Sparsity simulation (`2.78` vs `3.86` test MSE in sparse truth) with a `150`-tree ISLE nonnegative lasso classifier on `spam.csv` (`6.3%` test error with `33` active trees vs `9.5%` unweighted).
+Your page shows the lasso beating ridge when the truth is sparse, and a 33-tree lasso ensemble reaching 6.3% test error on spam.
 
 ### Exercise 2
 
@@ -1293,7 +1256,7 @@ Your answer should look like `https://your-github-username.github.io/ensemble-le
 
 ###
 
-Whenever a dictionary of candidate basis learners outgrows the sample size, pairing controlled randomization during learner generation with sign-constrained $L_1$ shrinkage during aggregation delivers high accuracy and compact, auditable models.
+When the set of candidate models grows larger than the sample, random variety in building them and a sign-constrained L1 penalty in combining them give accurate, compact models.
 
 ## Your Answers
 

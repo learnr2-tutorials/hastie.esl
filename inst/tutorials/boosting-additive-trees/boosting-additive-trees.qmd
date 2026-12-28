@@ -38,7 +38,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how forward stagewise additive modeling, exponential and binomial-deviance losses under label noise, tree interaction depth, learning-rate shrinkage, and stochastic subsampling combine weak trees into strong predictors across a `10`-dimensional nested sphere benchmark and `4,601` Hewlett-Packard emails. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how boosting combines many weak trees into a strong model, using a simulated 10-dimensional sphere and 4,601 emails. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -76,7 +76,7 @@ analysis_files
 
 ###
 
-Unlike bagging, which averages independent deep trees grown on bootstrap resamples, *boosting* grows shallow trees sequentially, reweighting or residualizing observations so each new tree targets errors left behind by the current additive ensemble.
+Bagging averages deep trees that are grown independently. Boosting grows small trees one after another, and each new tree focuses on the errors that the trees before it still make.
 
 ### Exercise 2
 
@@ -107,7 +107,7 @@ library(scales)
 
 ###
 
-Recursive partitioning in **rpart** builds single classification and regression trees, while **xgboost** (alongside **[gbm](https://cran.r-project.org/package=gbm)** and **[lightgbm](https://lightgbm.readthedocs.io/)**) implements second-order gradient boosted decision trees for tabular prediction.
+**rpart** grows single trees, while **xgboost** fits gradient boosted trees. **[gbm](https://cran.r-project.org/package=gbm)** and **[lightgbm](https://lightgbm.readthedocs.io/)** are two other boosting packages.
 
 ### Exercise 3
 
@@ -134,15 +134,15 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Decision trees naturally handle mixed numeric and categorical scales, missing entries, and monotone feature transformations without manual preprocessing, making shallow trees ideal weak learners inside an additive stagewise expansion $f_M(x) = \sum_{m=1}^M \beta_m b(x, \gamma_m)$.
+Trees handle mixed numeric and categorical inputs, missing values, and transformed inputs without any preprocessing. That makes small trees a good building block for boosting.
 
 ## Boosting decision stumps on a ten-dimensional sphere
 
-Chapter 10 opens with a geometric benchmark in $\mathbb{R}^{10}$: standard Gaussian features $X_1, \dots, X_{10} \sim N(0, 1)$ with class label $Y = +1$ when $\sum_{j=1}^{10} X_j^2 > \chi^2_{10}(0.5)$ and $Y = -1$ otherwise. This section tests why single trees struggle on that boundary while AdaBoost and binomial-deviance stumps thrive.
+Chapter 10 opens with ten standard normal inputs, where the class is +1 when the sum of their squares is above the median of a chi-square with 10 degrees of freedom. This section shows that single trees struggle with that curved boundary and boosted stumps do much better.
 
 ### Exercise 1
 
-Add a new chunk to `analysis.qmd` that sets `set.seed(1010)`, simulates `1,500` training observations and `1,500` test observations of `10` independent standard normal features (`x1` through `x10`), assigns `y` equal to `1` when $\sum_{j=1}^{10} x_j^2 > \chi^2_{10}(0.5)$ (`qchisq(0.5, df = 10)`) and `-1` otherwise, and summarizes `chi_median`, `train_pos_share`, and `test_pos_share` rounded to `3` decimal places. Render.
+Add a new chunk that, with seed 1010, simulates 1,500 training rows and then 1,500 test rows of 10 standard normal inputs. Set `y` to 1 when the sum of squares is above the median of a chi-square with 10 degrees of freedom, and -1 otherwise. Show that median and each set's share of 1s. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -150,7 +150,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-1
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that sets set.seed(1010), simulates 1,500 training observations and 1,500 test observations of 10 independent standard normal features (x1 through x10), assigns y equal to 1 when sum(x_j^2) > qchisq(0.5, df = 10) and -1 otherwise, and summarizes chi_median, train_pos_share, and test_pos_share rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that, with seed 1010, simulates 1,500 training rows and then 1,500 test rows of 10 standard normal inputs. Set y to 1 when the sum of squares is above the median of a chi-square with 10 degrees of freedom, and -1 otherwise. Show that median and each set's share of 1s. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -176,11 +176,11 @@ tibble(
 
 ###
 
-Because $\sum_{j=1}^{10} X_j^2$ follows a $\chi^2_{10}$ distribution with median `9.342`, the nested hypersphere splits space into two balanced classes (`train_pos_share = 0.498` and `test_pos_share = 0.514`) whose Bayes optimal error is `0%`.
+The median of a chi-square with 10 degrees of freedom is 9.342, so the two classes are about the same size. The boundary is a sphere with no noise, so the best possible error is 0.
 
 ### Exercise 2
 
-Compare a two-terminal-node *decision stump* (`maxdepth = 1, cp = 0`) against a default full classification tree (`rpart()`) on that `1,500`-row training and test split (`set.seed(1010)`). Replace the code in that chunk to report `learner`, `train_error`, and `test_error` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it fits a single-split stump and a default classification tree to the training data. Show each one's training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -188,7 +188,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-2
 #| echo: false
 learnr2::question(
-  "Compare a two-terminal-node decision stump (maxdepth = 1, cp = 0) against a default full classification tree (rpart()) on that 1,500-row training and test split (set.seed(1010)). Replace the code in that chunk to report learner, train_error, and test_error rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits a single-split stump and a default classification tree to the training data. Show each one's training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -220,11 +220,11 @@ list(
 
 ###
 
-A single axis-aligned stump achieves `0.472` (`47.2%`) test error — barely beating a `50%` coin toss — because slicing one coordinate at a single threshold cannot bracket $X_j^2$ on both sides of zero, and even a full CART tree stalls at `0.249` (`24.9%`) as recursive splits rapidly run out of data in `10` dimensions.
+The stump's test error, 0.472, is barely better than a coin toss, since one cut on one input cannot capture a sphere. The full tree reaches 0.249, as its splits soon run out of data in 10 dimensions.
 
 ### Exercise 3
 
-Implement Freund and Schapire's discrete AdaBoost.M1 algorithm over `M = 120` decision stumps (`rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0)` with `model = FALSE`) on the same `set.seed(1010)` data: initialize uniform weights $w_i = 1/N$, fit weighted stump $G_m(x) \in \{-1, +1\}$, compute weighted error $\text{err}_m$ and stage weight $\alpha_m = \log((1 - \text{err}_m)/\text{err}_m)$, update $w_i \leftarrow w_i \exp(\alpha_m \mathbb{I}(y_i \ne G_m(x_i)))$, and accumulate $f_m(x) = f_{m-1}(x) + \frac{1}{2}\alpha_m G_m(x)$. Display `iter`, `train_err`, `test_err`, and `exp_loss` ($\frac{1}{N}\sum \exp(-y_i f_m(x_i))$) rounded to `3` decimal places at iterations `1, 5, 10, 25, 50, 80, 120`. Render.
+Replace the code in that chunk so that it runs discrete AdaBoost with 120 stumps. Show training error, test error, and the average exponential loss at iterations 1, 5, 10, 25, 50, 80, and 120. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -232,7 +232,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-3
 #| echo: false
 learnr2::question(
-  "Implement Freund and Schapire's discrete AdaBoost.M1 algorithm over M = 120 decision stumps (rpart.control(maxdepth = 1, cp = -1, minsplit = 2, maxcompete = 0, maxsurrogate = 0, xval = 0) with model = FALSE) on the same set.seed(1010) data, and display iter, train_err, test_err, and exp_loss rounded to 3 decimal places at iterations 1, 5, 10, 25, 50, 80, 120. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it runs discrete AdaBoost with 120 stumps. Show training error, test error, and the average exponential loss at iterations 1, 5, 10, 25, 50, 80, and 120. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -281,17 +281,17 @@ bind_rows(snapshots)
 
 ###
 
-Combining `120` tiny two-node stumps drives `test_err` from `0.472` down to `0.219` by iteration `50` (already beating the full `0.249` CART tree) and `0.174` by iteration `120`, while training exponential loss falls smoothly from `0.996` to `0.715`. Because the true log-odds boundary $\sum_{j=1}^{10} X_j^2 - 9.342$ is *additive* in the ten coordinates, additive stumps recover univariate quadratic shapes without partitioning sample size in `10` dimensions!
+AdaBoost fits each stump to reweighted data, giving more weight to the points that the ensemble so far gets wrong, and then adds the stumps up. By iteration 120, test error falls from 0.472 to 0.174.
 
 ### Exercise 4
 
-Describe what this AdaBoost iteration table shows.
+In your own words, how does AdaBoost build a classifier out of stumps?
 
 ```{r}
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-4
 #| echo: false
 learnr2::question(
-  "Describe what this AdaBoost iteration table shows.",
+  "In your own words, how does AdaBoost build a classifier out of stumps?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -302,15 +302,15 @@ learnr2::question(
 
 ###
 
-The seven-row table tracks training error, test error, and average training exponential loss across `1` to `120` AdaBoost decision stumps on the `10`-dimensional sphere benchmark. Test error starts at `0.472` after one stump, drops below a full CART tree (`0.249`) to `0.219` at `50` iterations, and reaches `0.174` at `120` iterations as exponential loss declines from `0.996` to `0.715`.
+AdaBoost fits one stump at a time. After each one, it gives more weight to the points that are still misclassified, and the final classifier adds up all the stumps.
 
 ###
 
-Friedman, Hastie, and Tibshirani (`2000`) proved *why* AdaBoost works statistically: discrete AdaBoost performs forward stagewise additive modeling under exponential penalty $\exp(-y f)$, whose population minimizer equals half the conditional log-odds $\frac{1}{2}\log[\Pr(Y=1\mid x)/\Pr(Y=-1\mid x)]$.
+Friedman, Hastie, and Tibshirani showed in 2000 that AdaBoost is forward stagewise additive modeling with exponential loss. What it estimates is half the log-odds of the two classes.
 
 ### Exercise 5
 
-Compare four classification loss functions across signed margins $y \cdot f(x) \in \{-2, -1, 0, 1, 2\}$: `misclass_01` ($\mathbb{I}(yf < 0)$), `exponential` ($\exp(-yf)$), scaled `binom_deviance` ($\log(1 + \exp(-2yf))/\log(2)$), and `squared_err` ($(1 - yf)^2$). Replace the code in that chunk to print that five-row comparison table rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it compares four loss functions at margins of -2, -1, 0, 1, and 2: misclassification, exponential, binomial deviance scaled to equal 1 at zero, and squared error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -318,7 +318,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-5
 #| echo: false
 learnr2::question(
-  "Compare four classification loss functions across signed margins y * f(x) in c(-2, -1, 0, 1, 2): misclass_01, exponential (exp(-yf)), scaled binom_deviance (log(1 + exp(-2yf)) / log(2)), and squared_err ((1 - yf)^2). Replace the code in that chunk to print that five-row comparison table rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares four loss functions at margins of -2, -1, 0, 1, and 2: misclassification, exponential, binomial deviance scaled to equal 1 at zero, and squared error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -340,11 +340,11 @@ tibble(margin_yf = c(-2, -1, 0, 1, 2)) |>
 
 ###
 
-Notice two pathologies in that table: `squared_err` rises back up to `1` at $yf = +2$ (penalizing confident *correct* classifications!), while `exponential` explodes to `7.389` at $yf = -2$ compared with linear-tail `binom_deviance` (`5.797`), making exponential loss much more sensitive to mislabeled outliers than binomial deviance.
+Squared error rises again for large positive margins, punishing answers that are confidently correct. Exponential loss grows faster than deviance for badly wrong answers, 7.389 against 5.797 at a margin of -2, so mislabeled points pull on it harder.
 
 ### Exercise 6
 
-Test that label-noise vulnerability directly: after generating the `set.seed(1010)` sphere data (`x_tr`, `y_tr`, `x_te`, `y_te`), flip `10%` of the `1,500` training labels (`y_noisy <- y_tr`, `flip <- sample(1500, 150)`, `y_noisy[flip] <- -y_noisy[flip]`) while keeping the clean `1,500`-row `y_te` test set. Fit `120` discrete AdaBoost stumps on `y_tr` and on `y_noisy`, and replace the code in that chunk to report `training_labels`, `fit_train_err`, `clean_test_err` rounded to `3` decimal places, and `top25_flipped` (how many of the `25` largest final observation weights `w` belong to `flip`). Render.
+Replace the code in that chunk so that, right after simulating the data, it flips the labels of 150 random training rows. Fit AdaBoost to the clean and to the noisy labels, and show clean test error and how many of the 25 largest final weights land on flipped rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -352,7 +352,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-6
 #| echo: false
 learnr2::question(
-  "Test that label-noise vulnerability directly: after generating the set.seed(1010) sphere data (x_tr, y_tr, x_te, y_te), flip 10% of the 1,500 training labels (y_noisy <- y_tr, flip <- sample(1500, 150), y_noisy[flip] <- -y_noisy[flip]) while keeping the clean 1,500-row y_te test set. Fit 120 discrete AdaBoost stumps on y_tr and on y_noisy, and replace the code in that chunk to report training_labels, fit_train_err, clean_test_err rounded to 3 decimal places, and top25_flipped (how many of the 25 largest final observation weights w belong to flip). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, right after simulating the data, it flips the labels of 150 random training rows. Fit AdaBoost to the clean and to the noisy labels, and show clean test error and how many of the 25 largest final weights land on flipped rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -406,11 +406,11 @@ bind_rows(
 
 ###
 
-Even though corrupted labels make up only `10%` of the training rows, exponential reweighting places `22` of the `25` largest final weights (`88%`) onto those mislabeled points, distorting later stump splits and degrading clean test error from `0.174` to `0.195`.
+The flipped labels draw 22 of the 25 largest weights. Chasing those points raises clean test error from 0.174 to 0.195.
 
 ### Exercise 7
 
-Compare `120`-round **xgboost** binomial-deviance stumps (`objective = "binary:logistic", max_depth = 1, learning_rate = 0.3, tree_method = "hist", nthread = 1` under `set.seed(1010)`, encoding `(y_noisy + 1) / 2`) against `120`-round exponential AdaBoost stumps on that same `10%`-noisy training set. Replace the code in that chunk to report `learner`, `noisy_train_err`, and `clean_test_err` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it compares AdaBoost with 120 **xgboost** stumps that use binomial deviance, a learning rate of 0.3, and seed 1010, both trained on the noisy labels. Show each one's training and clean test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -418,7 +418,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-7
 #| echo: false
 learnr2::question(
-  "Compare 120-round xgboost binomial-deviance stumps (objective = \"binary:logistic\", max_depth = 1, learning_rate = 0.3, tree_method = \"hist\", nthread = 1 under set.seed(1010), encoding (y_noisy + 1) / 2) against 120-round exponential AdaBoost stumps on that same 10%-noisy training set. Replace the code in that chunk to report learner, noisy_train_err, and clean_test_err rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares AdaBoost with 120 xgboost stumps that use binomial deviance, a learning rate of 0.3, and seed 1010, both trained on the noisy labels. Show each one's training and clean test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -488,11 +488,11 @@ tibble(
 
 ###
 
-On the exact same `10%`-corrupted training sample, binomial-deviance regression stumps cut clean test error to `0.139` (`13.9%`) compared with `0.195` (`19.5%`) for discrete exponential AdaBoost because bounded logistic gradients keep mislabeled deep-interior points from dominating split selection.
+On the same noisy labels, deviance stumps reach a clean test error of 0.139, against 0.195 for AdaBoost. Deviance grows more slowly for badly wrong points, so mislabeled rows cannot dominate the fit.
 
 ### Exercise 8
 
-Make a rough line plot of clean-label AdaBoost stump `train_err` and `test_err` across all iterations `1` through `120` on the `set.seed(1010)` `10`-dimensional sphere benchmark, adding horizontal dashed reference lines for the single stump (`0.472`) and single CART tree (`0.249`) test errors. Render.
+Make a rough line plot of clean AdaBoost training and test error at every iteration from 1 to 120, with dashed lines at the test errors of the single stump and the single tree. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -500,7 +500,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-8
 #| echo: false
 learnr2::question(
-  "Make a rough line plot of clean-label AdaBoost stump train_err and test_err across all iterations 1 through 120 on the set.seed(1010) 10-dimensional sphere benchmark, adding horizontal dashed reference lines for the single stump (0.472) and single CART tree (0.249) test errors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough line plot of clean AdaBoost training and test error at every iteration from 1 to 120, with dashed lines at the test errors of the single stump and the single tree. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -547,11 +547,11 @@ curve_df |>
 
 ###
 
-Every individual stump is barely better than random guessing, yet reweighting misclassified boundary points forces successive stumps to alternate left and right cuts on $X_1, \dots, X_{10}$, building smooth U-shaped coordinate functions $f_j(X_j) \approx X_j^2 - c_j$.
+Each stump alone is barely better than guessing. Together, stumps that cut on both sides of zero for each input build a U-shaped curve in that input, which is what the sphere needs.
 
 ### Exercise 9
 
-Polish that trajectory plot into a publication-ready figure. Format vertical ticks as percentages (`label_percent()`), label the two horizontal benchmarks (`"Single Stump (47.2%)"` and `"Full CART Tree (24.9%)"`), label curves `"AdaBoost Training Error"` and `"AdaBoost Test Error"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing the drop from `47.2%` to `17.4%` test error, readable axis titles, and a source caption. Render.
+Polish that plot. Label both error lines and both dashed lines, and show the errors as percentages. Add a title, a subtitle with the main takeaway, axis labels, a caption, and `theme_minimal()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -559,7 +559,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: boosting-decision-stumps-on-a-ten-dimensional-sphere-9
 #| echo: false
 learnr2::question(
-  "Polish that trajectory plot into a publication-ready figure. Format vertical ticks as percentages (label_percent()), label the two horizontal benchmarks (\"Single Stump (47.2%)\" and \"Full CART Tree (24.9%)\"), label curves \"AdaBoost Training Error\" and \"AdaBoost Test Error\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing the drop from 47.2% to 17.4% test error, readable axis titles, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Label both error lines and both dashed lines, and show the errors as percentages. Add a title, a subtitle with the main takeaway, axis labels, a caption, and theme_minimal(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -623,7 +623,7 @@ curve_df |>
 
 ###
 
-Controlling tree depth matches the interaction order of the target function: a tree with $J$ terminal nodes can represent interactions of order at most $J - 1$, so stumps ($J = 2$) enforce pure main-effect additivity.
+A tree with J leaves can capture interactions among at most J - 1 inputs. Stumps have 2 leaves, so a sum of stumps is a purely additive model.
 
 ### Exercise 10
 
@@ -644,11 +644,11 @@ learnr2::question(
 
 ###
 
-The line chart tracks AdaBoost training and test misclassification rates across `120` boosted decision stumps on the `10`-dimensional chi-square sphere problem, alongside dashed benchmarks for a single stump (`47.2%`) and a full CART tree (`24.9%`). Test error drops from `47.2%` at iteration `1` below the `24.9%` full-tree benchmark at iteration `46` and reaches `17.4%` at iteration `120`, while training error falls to `12.4%`.
+The graphic shows AdaBoost training and test error over 120 stumps, with dashed lines for one stump and one full tree. Test error falls from 47.2%, drops below the tree's 24.9% at iteration 46, and ends at 17.4%.
 
 ###
 
-When genuine low-order interactions *do* exist in real tabular data, Friedman's MART / gradient boosting generalizes AdaBoost to binomial deviance or Huber loss using small multi-node trees (`max_depth` around `3` to `6`) regularized by learning-rate shrinkage.
+When real data contain interactions, gradient boosting uses slightly larger trees, often 3 to 6 levels deep, and shrinks each tree's contribution.
 
 ### Exercise 11
 
@@ -680,11 +680,11 @@ a1b2c3d Initial setup
 
 ###
 
-Gradient boosting replaces exponential reweighting with functional steepest descent: at step $m$, a regression tree fits the negative gradient of any differentiable loss $L(y_i, f(x_i))$ evaluated at $f_{m-1}(x_i)$, followed by line-search leaf updates inside each terminal region.
+Gradient boosting works with any smooth loss. At each step, a regression tree is fit to the negative gradient of the loss, which points to where the current fit should move.
 
 ## Gradient boosted trees, shrinkage, and partial dependence on email spam
 
-Returning to Hewlett-Packard's `4,601`-message email dataset (`3,065` training and `1,536` test messages), this section establishes single-tree baselines, evaluates **xgboost** binomial-deviance boosted trees across tree depth, shrinkage, and stochastic subsampling, audits holdout false positives, and plots partial dependence.
+The spam data hold 4,601 emails, split into 3,065 for training and 1,536 for testing. This section boosts trees with **xgboost** and studies tree depth, shrinkage, subsampling, and partial dependence.
 
 ### Exercise 1
 
@@ -711,11 +711,11 @@ spam.csv
 
 ###
 
-Each of the `4,601` rows in `spam.csv` records `54` word or character percentage features (`0` to `100`), `3` uppercase run-length counts, the binary `spam` target (`1` for spam, `0` for legitimate email), and the official benchmark `test` indicator (`0` for training, `1` for testing).
+Each row has 54 word and character percentages, 3 measures of capital-letter runs, the `spam` label, and the `test` flag.
 
 ### Exercise 2
 
-Start a new chunk in `analysis.qmd` that reads `data/spam.csv` without column-type messages (`read_csv(..., show_col_types = FALSE)`) and summarizes `n_train` (`sum(test == 0)`), `n_test` (`sum(test == 1)`), `train_spam_rate`, and `test_spam_rate` rounded to `3` decimal places. Render.
+Start a new chunk that reads `data/spam.csv` and shows the number of training and test emails and the spam rate in each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -723,7 +723,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-2
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/spam.csv without column-type messages (read_csv(..., show_col_types = FALSE)) and summarizes n_train (sum(test == 0)), n_test (sum(test == 1)), train_spam_rate, and test_spam_rate rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that reads data/spam.csv and shows the number of training and test emails and the spam rate in each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -746,11 +746,11 @@ tibble(
 
 ###
 
-Spam prevalence stays nearly identical across the official two-thirds / one-third split: `0.397` (`39.7%`) across the `3,065` training emails and `0.387` (`38.7%`, `595` spam and `941` legitimate emails) across the `1,536` held-out test emails.
+The spam rate is almost the same in both sets: 39.7% for training and 38.7% for test.
 
 ### Exercise 3
 
-Establish non-boosted tree baselines on that `3,065` / `1,536` split before boosting: fit a single decision stump (`rpart.control(maxdepth = 1, cp = 0)`) and a default single CART tree (`rpart()`) predicting `factor(spam)` from the `57` email predictors (excluding `test`). Replace the code in that chunk to report `learner`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+Replace the code in that chunk so that it fits a single-split stump and a default classification tree that predict `spam` from the 57 email inputs. Show each one's training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -758,7 +758,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-3
 #| echo: false
 learnr2::question(
-  "Establish non-boosted tree baselines on that 3,065 / 1,536 split before boosting: fit a single decision stump (rpart.control(maxdepth = 1, cp = 0)) and a default single CART tree (rpart()) predicting factor(spam) from the 57 email predictors (excluding test). Replace the code in that chunk to report learner, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits a single-split stump and a default classification tree that predict spam from the 57 email inputs. Show each one's training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -786,11 +786,11 @@ list(
 
 ###
 
-A single one-split stump misclassifies `0.2161` (`21.61%`) of test emails, and a single default CART tree cuts that to `0.1022` (`10.22%`). Cross-validated pruning in Chapter 9 reaches roughly `9%`, while additive splines reach roughly `5.3%`.
+A stump misclassifies 21.61% of test emails, and a full tree cuts that to 10.22%. Additive splines in Chapter 9 reach about 5.3%.
 
 ### Exercise 4
 
-Replace the code in that chunk to fit six `150`-round **xgboost** logistic models (`objective = "binary:logistic", tree_method = "hist", nthread = 1`, `set.seed(1010)`) crossing `max_depth` in `c(1, 3, 7)` with `learning_rate` in `c(0.5, 0.1)` on the `3,065` training rows (`xgb.DMatrix()`). Display `max_depth`, `learning_rate`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+Replace the code in that chunk so that it fits six **xgboost** models of 150 rounds each, with seed 1010, crossing tree depths of 1, 3, and 7 with learning rates of 0.5 and 0.1. Show each model's training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -798,7 +798,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-4
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to fit six 150-round xgboost logistic models (objective = \"binary:logistic\", tree_method = \"hist\", nthread = 1, set.seed(1010)) crossing max_depth in c(1, 3, 7) with learning_rate in c(0.5, 0.1) on the 3,065 training rows (xgb.DMatrix()). Display max_depth, learning_rate, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits six xgboost models of 150 rounds each, with seed 1010, crossing tree depths of 1, 3, and 7 with learning rates of 0.5 and 0.1. Show each model's training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -841,11 +841,11 @@ expand_grid(max_depth = c(1L, 3L, 7L), learning_rate = c(0.5, 0.1)) |>
 
 ###
 
-Moving from a single CART tree (`0.1022`) to `150` boosted trees slashes test error in half: additive stumps (`max_depth = 1`) reach `0.0599` at `learning_rate = 0.1` and `0.0501` at `0.5`, while interaction trees (`max_depth = 3`, `0.0534`, or `max_depth = 7`, `0.0475`) capture joint token patterns such as exclamation marks paired with missing `hp` tokens.
+Boosting cuts the single tree's test error of 0.1022 roughly in half. Deeper trees, which can capture interactions between words, do best, with 0.0475 at depth 7.
 
 ### Exercise 5
 
-Track how shrinkage (`learning_rate` $\nu \in \{0.5, 0.1\}$) governs overfitting across `nrounds = 200` trees at `max_depth = 3` (`tree_method = "hist", nthread = 1`, `set.seed(1010)`). Replace the code in that chunk to evaluate test misclassification at tree counts `10, 25, 50, 100, 150, 200` using `predict(..., iterationrange = c(1, m))`, returning `trees`, `lr_0.5_test_err`, and `lr_0.1_test_err` rounded to `4` decimal places. Render.
+Replace the code in that chunk so that it fits 200 trees of depth 3, with seed 1010, at learning rates of 0.5 and 0.1. Show each model's test error after 10, 25, 50, 100, 150, and 200 trees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -853,7 +853,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-5
 #| echo: false
 learnr2::question(
-  "Track how shrinkage (learning_rate in c(0.5, 0.1)) governs overfitting across nrounds = 200 trees at max_depth = 3 (tree_method = \"hist\", nthread = 1, set.seed(1010)). Replace the code in that chunk to evaluate test misclassification at tree counts 10, 25, 50, 100, 150, 200 using predict(..., iterationrange = c(1, m)), returning trees, lr_0.5_test_err, and lr_0.1_test_err rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fits 200 trees of depth 3, with seed 1010, at learning rates of 0.5 and 0.1. Show each model's test error after 10, 25, 50, 100, 150, and 200 trees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -894,11 +894,11 @@ tibble(trees = c(10L, 25L, 50L, 100L, 150L, 200L)) |>
 
 ###
 
-Aggressive step size `0.5` reaches `0.0501` at `150` trees and then begins rebounding upward to `0.0514` at `200` trees, whereas shrunk step size `0.1` starts higher (`0.0853` at `10` trees) and descends steadily to `0.0482` (`4.82%`, just `74` misclassified emails out of `1,536`) at `200` trees! Scaling each tree's contribution by $\nu \le 0.1$ trades more trees $M$ for smoother generalization.
+The faster learning rate bottoms out and then rises, while the slower one keeps falling, to 0.0482 at 200 trees. Smaller steps need more trees but generalize better.
 
 ### Exercise 6
 
-Test Friedman's *stochastic gradient boosting* (`subsample` $\eta < 1$) on that `200`-tree `max_depth = 3, learning_rate = 0.1` setup (`tree_method = "hist", nthread = 1`, `set.seed(1010)`): compare deterministic full-sample trees (`subsample = 1.0`) against `50%` row subsampling without replacement (`subsample = 0.5`). Replace the code in that chunk to report `subsample`, `train_error`, and `test_error` rounded to `4` decimal places. Render.
+Replace the code in that chunk so that it compares the 200-tree, depth-3 model at learning rate 0.1, with seed 1010, against the same model fit to a random half of the training rows for each tree. Show each one's training and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -906,7 +906,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-6
 #| echo: false
 learnr2::question(
-  "Test Friedman's stochastic gradient boosting (subsample < 1) on that 200-tree max_depth = 3, learning_rate = 0.1 setup (tree_method = \"hist\", nthread = 1, set.seed(1010)): compare deterministic full-sample trees (subsample = 1.0) against 50% row subsampling without replacement (subsample = 0.5). Replace the code in that chunk to report subsample, train_error, and test_error rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it compares the 200-tree, depth-3 model at learning rate 0.1, with seed 1010, against the same model fit to a random half of the training rows for each tree. Show each one's training and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -948,11 +948,11 @@ map_dfr(c(1.0, 0.5), \(sub_rate) {
 
 ###
 
-Sampling just `50%` of training rows per tree matches full-sample test accuracy (`0.0488` vs `0.0482`, a one-email difference across `1,536` messages) while halving per-tree split-evaluation work and decorrelating successive gradient trees.
+Using half the rows for each tree, called stochastic gradient boosting, gives a test error of 0.0488 against 0.0482, a difference of one email. Each tree also takes about half the work to fit.
 
 ### Exercise 7
 
-Audit how the `74` holdout errors of that `200`-tree shrunk model (`max_depth = 3, learning_rate = 0.1, subsample = 1.0, tree_method = "hist", nthread = 1`, `set.seed(1010)`) divide between false positives on legitimate mail (`"Email (0)"`) and false negatives on junk mail (`"Spam (1)"`) at a `0.5` probability threshold. Replace the code in that chunk to display `true_class`, `pred_spam`, `pred_email`, and class-specific `error_rate` rounded to `4` decimal places. Render.
+Replace the code in that chunk so that it splits the full-sample model's test errors into good emails flagged as spam and spam let through. Show the counts and the error rate for each true class. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -960,7 +960,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-7
 #| echo: false
 learnr2::question(
-  "Audit how the 74 holdout errors of that 200-tree shrunk model (max_depth = 3, learning_rate = 0.1, subsample = 1.0, tree_method = \"hist\", nthread = 1, set.seed(1010)) divide between false positives on legitimate mail (\"Email (0)\") and false negatives on junk mail (\"Spam (1)\") at a 0.5 probability threshold. Replace the code in that chunk to display true_class, pred_spam, pred_email, and class-specific error_rate rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it splits the full-sample model's test errors into good emails flagged as spam and spam let through. Show the counts and the error rate for each true class. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -999,11 +999,11 @@ tibble(true_spam = sp_te$spam, pred_lbl = as.integer(as.numeric(predict(bst, dte
 
 ###
 
-At an equal-cost `0.5` cutoff, the ensemble commits `37` false positives across `941` legitimate emails (`0.0393`, or `3.93%`) and `37` false negatives across `595` spam messages (`0.0622`, or `6.22%`). Because losing `3.93%` of real workplace messages is unacceptable in practice, production filters raise the classification cutoff or upweight legitimate mail (`scale_pos_weight < 1`) to push the false-positive rate near zero.
+The model flags 3.93% of good emails as spam and misses 6.22% of spam. Losing that much real email is too costly, so a real filter would raise the cutoff for flagging spam.
 
 ### Exercise 8
 
-Extract the top `10` predictors by fractional loss-reduction `Gain` from that `200`-tree shrunk model (`max_depth = 3, learning_rate = 0.1, tree_method = "hist", nthread = 1`, `set.seed(1010)`) using `xgb.importance()`. Replace the code in that chunk to display `Feature`, `Gain`, `Cover`, and `Frequency` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it shows the 10 most important inputs in the full-sample model, ranked by how much they reduce the loss. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1011,7 +1011,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-8
 #| echo: false
 learnr2::question(
-  "Extract the top 10 predictors by fractional loss-reduction Gain from that 200-tree shrunk model (max_depth = 3, learning_rate = 0.1, tree_method = \"hist\", nthread = 1, set.seed(1010)) using xgb.importance(). Replace the code in that chunk to display Feature, Gain, Cover, and Frequency rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows the 10 most important inputs in the full-sample model, ranked by how much they reduce the loss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1042,44 +1042,19 @@ xgb.importance(model = bst) |>
 
 ###
 
-Six features account for nearly two-thirds (`65.2%`) of total deviance reduction across the `200` trees: `charDollar` (`0.189`), `charExclamation` (`0.155`), `remove` (`0.104`), `hp` (`0.085`), `george` (`0.062`), and `free` (`0.058`) — matching the top of Chapter 10's variable-importance spectrum.
+Six inputs, led by `charDollar` and `charExclamation`, account for 65.2% of the loss reduction. Importance says which inputs matter, but not which way they push the prediction.
 
 ### Exercise 9
 
-Describe what this variable-importance table shows and how shrinkage affected test error across `200` trees.
+Make a rough four-panel plot of partial dependence curves, on the log-odds scale, for `charExclamation`, `remove`, `hp`, and `george`. Use 25 values from 0 to each input's 95th percentile, averaging over 500 training rows drawn with seed 1010. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
 #| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-9
 #| echo: false
 learnr2::question(
-  "Describe what this variable-importance table shows and how shrinkage affected test error across 200 trees.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The importance table ranks the top ten spam predictors by fractional loss-reduction `Gain`, led by dollar signs (`charDollar` at `0.189`), exclamation marks (`charExclamation` at `0.155`), `remove` (`0.104`), `hp` (`0.085`), `george` (`0.062`), and `free` (`0.058`). Shrinking the learning rate from `0.5` to `0.1` slowed initial fitting at `10` trees (`8.53%` vs `6.77%`) but prevented late overfitting and reached a lower `4.82%` test error at `200` trees.
-
-###
-
-Importance scores tell us *which* variables drive splits, yet they do not show the *direction* or shape of each predictor's effect. Friedman's *partial dependence* function $\bar{f}_S(x_S) = \frac{1}{N}\sum_{i=1}^N f(x_S, x_{i,C})$ averages log-odds predictions (`outputmargin = TRUE`) across the empirical distribution of all other features $X_C$.
-
-### Exercise 10
-
-Compute one-dimensional partial dependence curves on the log-odds margin (`predict(bst, ..., outputmargin = TRUE)`) for `charExclamation`, `remove`, `hp`, and `george` from that `200`-tree shrunk model (`tree_method = "hist", nthread = 1`, `set.seed(1010)`), evaluating each across `25` evenly spaced grid values between `0` and its `95`th training percentile while holding the remaining `56` columns at their observed training rows (`500` randomly subsampled training rows under `set.seed(1010)` for fast evaluation). Make a rough four-panel line plot faceted by feature with `scales = "free_x"`. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10
-#| echo: false
-learnr2::question(
-  "Compute one-dimensional partial dependence curves on the log-odds margin (predict(bst, ..., outputmargin = TRUE)) for charExclamation, remove, hp, and george across 25 grid values from 0 to each feature's 95th training percentile (averaging over 500 randomly subsampled training rows under set.seed(1010)), and make a rough four-panel line plot faceted by feature with scales = \"free_x\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough four-panel plot of partial dependence curves, on the log-odds scale, for charExclamation, remove, hp, and george. Use 25 values from 0 to each input's 95th percentile, averaging over 500 training rows drawn with seed 1010. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1090,7 +1065,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10-answer
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-9-answer
 #| echo: true
 #| fig-alt: "Four-panel partial dependence line plot of boosted log-odds of spam across token percentages for charExclamation, george, hp, and remove. Log-odds climb sharply as charExclamation and remove move above 0%, and drop steeply negative as george or hp become positive."
 spam <- read_csv("data/spam.csv", show_col_types = FALSE)
@@ -1124,19 +1099,19 @@ ggplot(pdp_df, aes(x = value, y = log_odds)) +
 
 ###
 
-Notice the strongly nonlinear, saturating step shapes: the jump from `0%` to just `0.2%` of `remove` or `charExclamation` drives spam log-odds sharply upward before leveling off, whereas even a tiny nonzero trace of `hp` or `george` plunges spam log-odds by more than `2.5` units!
+A partial dependence curve shows the model's average log-odds as one input changes, averaging over the observed values of the other inputs. Going from 0 to just 0.2% of `remove` or `charExclamation` raises the log-odds sharply, and then the curves level off.
 
-### Exercise 11
+### Exercise 10
 
-Polish that four-panel partial dependence graphic into a publication-ready figure. Center each panel's partial dependence curve at mean zero (`log_odds - mean(log_odds)` within each feature, matching Chapter 10's convention), label facets `"Exclamation Mark '!'"`, `"Word 'remove'"`, `"Workplace Token 'hp'"`, and `"Recipient Name 'george'"`, format horizontal ticks with `"%"` (`label_number(suffix = "%")`), apply `theme_minimal()`, and add a title, a takeaway subtitle on threshold saturation, clear axis labels, and a source caption noting the `500`-email evaluation sample. Render.
+Polish that plot. Center each curve at zero, give the panels readable names, and add a percent sign to the horizontal axis. Add a title, a subtitle with the main takeaway, axis labels, a caption, and `theme_minimal()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-11
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10
 #| echo: false
 learnr2::question(
-  "Polish that four-panel partial dependence graphic into a publication-ready figure. Center each panel's partial dependence curve at mean zero, label facets \"Exclamation Mark '!'\", \"Word 'remove'\", \"Workplace Token 'hp'\", and \"Recipient Name 'george'\", format horizontal ticks with \"%\" (label_number(suffix = \"%\")), apply theme_minimal(), and add a title, a takeaway subtitle on threshold saturation, clear axis labels, and a source caption noting the 500-email evaluation sample. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Center each curve at zero, give the panels readable names, and add a percent sign to the horizontal axis. Add a title, a subtitle with the main takeaway, axis labels, a caption, and theme_minimal(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1147,7 +1122,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-11-answer
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-10-answer
 #| echo: true
 #| fig-alt: "Four-panel centered partial dependence plot of boosted spam log-odds against token share (%) for Exclamation Mark '!', Word 'remove', Workplace Token 'hp', and Recipient Name 'george'. Any nonzero presence of '!' or 'remove' rapidly lifts spam log-odds before saturating, while nonzero 'hp' or 'george' sharply depresses spam log-odds."
 spam <- read_csv("data/spam.csv", show_col_types = FALSE)
@@ -1201,14 +1176,14 @@ map_dfr(names(feat_labels), \(v) {
 
 ###
 
-Notice why linear logistic regression trails boosted trees and additive splines on `spam.csv`: a linear term $\beta_j x_j$ assumes going from `1%` to `2%` of `remove` has the same log-odds jump as going from `0%` to `1%`, whereas the partial dependence plateaus right after `0.2%`.
+A linear term would give the step from 1% to 2% of `remove` the same effect as the step from 0% to 1%. The boosted model's curve instead levels off soon after 0.2%.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-12
+#| label: gradient-boosted-trees-shrinkage-and-partial-dependence-on-email-spam-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -1222,17 +1197,17 @@ learnr2::question(
 
 ###
 
-The four-panel line plot shows centered partial dependence of predicted spam log-odds across token frequency percentages for exclamation marks, `remove`, `hp`, and `george` from the `200`-tree boosted model. Spam log-odds jump steeply as soon as exclamation marks or `remove` move above `0%` and then flatten out, while small positive percentages of `hp` or `george` push spam log-odds steeply downward before leveling off.
+The graphic shows how the predicted log-odds of spam change with four inputs. The log-odds jump as soon as exclamation marks or `remove` appear and then flatten, while a small amount of `hp` or `george` pushes them sharply down.
 
 ###
 
-Partial dependence summarizes average marginal effects after integrating over all other features, complementing tree interaction depth (`max_depth = 3`) so black-box boosted ensembles remain interpretable on tabular benchmarks.
+Partial dependence plots and importance scores let you read a boosted model that would otherwise be a black box of 200 trees.
 
 ## Summary
 
-This tutorial covered Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how forward stagewise additive modeling, exponential and binomial-deviance losses under label noise, tree interaction depth, learning-rate shrinkage, and stochastic subsampling combine weak trees into strong predictors across a `10`-dimensional nested sphere benchmark and `4,601` Hewlett-Packard emails.
+This tutorial covered Chapter 10: Boosting and Additive Trees from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You boosted stumps on a simulated 10-dimensional sphere and boosted trees on 4,601 emails, studying loss functions, tree depth, shrinkage, and subsampling.
 
-For foundational derivations of statistical boosting and gradient boosted machines, read Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Additive Logistic Regression: A Statistical View of Boosting*](https://doi.org/10.1214/aos/1016218223) in the *Annals of Statistics* and Jerome Friedman's [*Greedy Function Approximation: A Gradient Boosting Machine*](https://doi.org/10.1214/aos/1013203451), along with the [**xgboost** R package documentation](https://xgboost.readthedocs.io/en/stable/R-package/).
+For the theory behind boosting, read Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Additive Logistic Regression: A Statistical View of Boosting*](https://doi.org/10.1214/aos/1016218223) and Jerome Friedman's [*Greedy Function Approximation: A Gradient Boosting Machine*](https://doi.org/10.1214/aos/1013203451), along with the [**xgboost** R package documentation](https://xgboost.readthedocs.io/en/stable/R-package/).
 
 ### Exercise 1
 
@@ -1256,7 +1231,7 @@ Your answer should look like `https://github.com/your-github-username/boosting-a
 
 ###
 
-Your finished Quarto page pairs a `120`-stump AdaBoost trajectory cutting `10`-dimensional sphere test error from `47.2%` to `17.4%` (and binomial-deviance stumps cutting `10%`-noisy sphere test error to `13.9%`) with a `200`-tree shrunk **xgboost** classifier reaching `4.82%` test error on Hewlett-Packard's `1,536`-email holdout set.
+Your page shows boosted stumps cutting sphere test error from 47.2% to 17.4%, and boosted trees reaching 4.82% on the spam test set.
 
 ### Exercise 2
 
@@ -1284,7 +1259,7 @@ Your answer should look like `https://your-github-username.github.io/boosting-ad
 
 ###
 
-Tree depth controls the highest interaction order an additive ensemble can express, while learning-rate shrinkage and row subsampling regularize stagewise greedy steps so correlated splits share predictive credit smoothly.
+Tree depth sets the highest order of interaction a boosted model can express. Shrinkage and subsampling slow the fitting down, which helps the model generalize.
 
 ## Your Answers
 

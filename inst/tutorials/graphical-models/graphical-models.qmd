@@ -32,7 +32,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 17: Undirected Graphical Models from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how Markov conditional independence, Gaussian precision matrices, partial correlations, and the graphical lasso recover sparse intracellular signaling pathways across `7,466` single-cell flow-cytometry measurements of `11` phosphoproteins and phospholipids. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 17: Undirected Graphical Models from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will use precision matrices, partial correlations, and the graphical lasso to find links among 11 signaling molecules measured in 7,466 cells. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -70,7 +70,7 @@ analysis_files
 
 ###
 
-An undirected graphical model, also called a *Markov random field* or *Markov network*, pairs a vertex set $V$ of random variables with undirected edges $E$. Omitting an edge between $X_j$ and $X_k$ encodes the *pairwise Markov property* $X_j \perp X_k \mid X_{\text{rest}}$, meaning the two variables carry no direct linear or probabilistic tie once all remaining nodes are held fixed.
+An undirected graphical model draws each variable as a node and joins some pairs with edges. A missing edge means the two variables are independent once all the other variables are held fixed.
 
 ### Exercise 2
 
@@ -101,7 +101,7 @@ library(scales)
 
 ###
 
-Loading **igraph** ahead of **tidyverse** keeps **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[purrr](https://purrr.tidyverse.org/)** verbs such as `crossing()` and `simplify()` unmasked while exposing vertex layout routines like `layout_in_circle()`, alongside **[readr](https://readr.tidyverse.org/)** and **[ggplot2](https://ggplot2.tidyverse.org/)**. By the Hammersley-Clifford theorem, any strictly positive Markov network density factors over its maximal complete subgraphs (*cliques*) as $f(x) = Z^{-1} \prod_{C \in \mathcal{C}} \psi_C(x_C)$.
+Loading **igraph** before **tidyverse** lets the tidyverse versions of shared function names win. **igraph** also supplies the circular layout for this tutorial's network plots.
 
 ### Exercise 3
 
@@ -128,11 +128,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Under the *global Markov property*, whenever every path connecting vertex subset $A$ to subset $B$ passes through a separator set $C$, the subsets satisfy $A \perp B \mid C$. For strictly positive distributions, pairwise conditional independence and global graph separation imply identical families of probability models.
+If every path from one set of nodes to another passes through a third set, the first two sets are independent given the third. That lets you read independence straight off the graph.
 
 ## Precision matrices and partial correlations in cell signaling
 
-Karen Sachs and colleagues (`2005`) measured `11` phosphorylated signaling proteins and membrane phospholipids simultaneously across `7,466` individual human immune $\text{CD4}^+$ T cells via multiparameter flow cytometry. This section contrasts marginal correlations against exact Gaussian partial correlations from the inverse covariance matrix $\Theta = \Sigma^{-1}$ and fits constrained precision models when weak edges are fixed at zero.
+Karen Sachs and colleagues, in 2005, measured 11 signaling molecules in each of 7,466 human immune cells. This section compares plain correlations with partial correlations from the inverse covariance matrix, and fits a model with weak edges fixed at zero.
 
 ### Exercise 1
 
@@ -159,11 +159,11 @@ sachs.csv
 
 ###
 
-Fluorescently conjugated antibodies tag intracellular kinases (`praf`, `pmek`, `p44_42` for Erk, `pakts473` for Akt, `PKA`, `PKC`, `P38`, and `pjnk`) alongside phospholipase $\text{C}\gamma$ (`plcg`) and membrane lipids (`PIP2` and `PIP3`) inside each passing cell. With $p = 11$ molecules, an undirected graph selects among $\binom{11}{2} = 55$ candidate pairwise edges.
+The 11 columns are proteins and lipids, such as `praf`, `pmek`, and `PIP2`, measured inside each cell. With 11 variables, a graph has 55 possible edges.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/sachs.csv` without column-type messages and prints the tibble directly. Render.
+Add a new chunk that reads `data/sachs.csv` and prints it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -171,7 +171,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/sachs.csv without column-type messages and prints the tibble directly. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that reads data/sachs.csv and prints it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -187,11 +187,11 @@ read_csv("data/sachs.csv", show_col_types = FALSE)
 
 ###
 
-All `7,466` single-cell rows carry real-valued fluorescence intensities that have already been mean-centered column by column in the official companion archive, explaining the negative baseline numbers in quiescent cells.
+Each of the 7,466 rows is one cell. The archive has already centered every column at zero, which is why many readings are negative.
 
 ### Exercise 3
 
-Replace the code in that chunk to pivot all `11` columns long and summarize each molecule's `mean`, `median`, `sd`, `min`, and `max` rounded to `1` decimal place, sorted from largest to smallest `sd`. Render.
+Replace the code in that chunk so that it shows each molecule's mean, median, standard deviation, minimum, and maximum, from the largest standard deviation to the smallest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -199,7 +199,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to pivot all 11 columns long and summarize each molecule's mean, median, sd, min, and max rounded to 1 decimal place, sorted from largest to smallest sd. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows each molecule's mean, median, standard deviation, minimum, and maximum, from the largest standard deviation to the smallest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -225,11 +225,11 @@ read_csv("data/sachs.csv", show_col_types = FALSE) |>
 
 ###
 
-Every column has `mean = 0.0` paired with a negative `median` (`-176.8` for `PKA`, `-119.3` for `pmek`, `-98.3` for `PIP2`) and extreme positive spikes up to `8,907.2`, showing right-skewed single-cell activation bursts. Standard deviations also span a `15`-fold range from `644.5` (`PKA`) down to `43.0` (`PIP3`), corresponding to a `224.1`-fold spread in raw variance that directly affects unstandardized $L_1$ penalties later.
+Every median is negative while the maximum reaches 8,907.2, so the readings are skewed by bursts of activity. The standard deviations range from 644.5 for `PKA` to 43.0 for `PIP3`, which matters for penalties later.
 
 ### Exercise 4
 
-Follow the chapter's benchmark scaling by dividing the sample covariance matrix by `1,000` (`S = cov(sachs) / 1000`) and inverting it (`Theta = solve(S)`). Replace the code in that chunk to display `protein`, `scaled_var` (`diag(S)`, rounded to `2` decimal places), `precision_diag` (`diag(Theta)`, `3` decimal places), conditional residual variance `cond_var` (`1 / diag(Theta)`, `2` decimal places), and `multiple_r2` (`1 - 1 / (diag(S) * diag(Theta))`, `3` decimal places), sorted from highest to lowest `multiple_r2`. Render.
+Replace the code in that chunk so that it divides the covariance matrix by 1,000, calls it `S`, and inverts it. For each protein, show its scaled variance, the diagonal of the inverse, the variance left after regressing it on the others, and its R-squared, highest first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -237,7 +237,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-4
 #| echo: false
 learnr2::question(
-  "Follow the chapter's benchmark scaling by dividing the sample covariance matrix by 1,000 (S = cov(sachs) / 1000) and inverting it (Theta = solve(S)). Replace the code in that chunk to display protein, scaled_var (diag(S), rounded to 2 decimal places), precision_diag (diag(Theta), 3 decimal places), conditional residual variance cond_var (1 / diag(Theta), 2 decimal places), and multiple_r2 (1 - 1 / (diag(S) * diag(Theta)), 3 decimal places), sorted from highest to lowest multiple_r2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it divides the covariance matrix by 1,000, calls it S, and inverts it. For each protein, show its scaled variance, the diagonal of the inverse, the variance left after regressing it on the others, and its R-squared, highest first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -264,37 +264,55 @@ tibble(
 
 ###
 
-By partitioned matrix inversion, $1 / \theta_{jj} = \sigma_{jj} - \sigma_{j,-j}^\top \Sigma_{-j,-j}^{-1} \sigma_{-j,j}$ equals the exact residual variance when linearly regressing protein $j$ on the remaining `10` proteins. Over `98%` of the variance in `pmek` (`multiple_r2 = 0.983`) and `praf` (`0.982`) is explained linearly by other measured nodes, whereas `PKA` (`0.140`) and `PIP3` (`0.115`) fluctuate largely independently of the rest.
+One over a diagonal entry of the inverse is the variance left when that protein is regressed on the other 10. The others explain 98% of the variance in `pmek`, but only 11.5% for `PIP3`.
 
 ### Exercise 5
 
-Describe what this precision-diagonal summary table shows.
+Replace the code in that chunk so that it computes the plain correlation and the partial correlation for all 55 pairs, and shows the 10 pairs with the largest partial correlations, along with how much each one shifts. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-5
 #| echo: false
 learnr2::question(
-  "Describe what this precision-diagonal summary table shows.",
+  "Replace the code in that chunk so that it computes the plain correlation and the partial correlation for all 55 pairs, and shows the 10 pairs with the largest partial correlations, along with how much each one shifts. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
   show_text = FALSE
 )
 ```
 
 ###
 
-The eleven-row table lists each signaling molecule's scaled variance `scaled_var`, inverse-covariance diagonal `precision_diag`, conditional residual variance `cond_var`, and linear `multiple_r2` given the other ten molecules. Kinases `pmek` (`0.983`), `praf` (`0.982`), `PKC` (`0.927`), and `P38` (`0.923`) are tightly predicted by neighboring proteins, whereas `PKA` (`scaled_var = 415.33`, `multiple_r2 = 0.140`) and `PIP3` (`scaled_var = 1.85`, `multiple_r2 = 0.115`) retain nearly all of their marginal variance after conditioning.
+```{r}
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-5-answer
+#| echo: true
+sachs <- read_csv("data/sachs.csv", show_col_types = FALSE)
+S <- cov(sachs) / 1000
+R <- cor(sachs)
+Theta <- solve(S)
+d_inv <- 1 / sqrt(diag(Theta))
+Pcor <- -Theta * outer(d_inv, d_inv)
+idx <- which(upper.tri(S), arr.ind = TRUE)
+
+tibble(
+  pair = paste0(colnames(S)[idx[, 1]], " - ", colnames(S)[idx[, 2]]),
+  marginal_r = R[idx],
+  partial_r = Pcor[idx],
+  abs_shift = abs(marginal_r - partial_r)
+) |>
+  arrange(desc(abs(partial_r))) |>
+  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
+  slice_head(n = 10)
+```
 
 ###
 
-Off-diagonal precision entries $\theta_{jk}$ determine both multiple regression slopes ($\beta_{j,k} = -\theta_{jk} / \theta_{jj}$) and exact Gaussian partial correlations:
-$$\rho_{jk \mid \text{rest}} = -\frac{\theta_{jk}}{\sqrt{\theta_{jj}\theta_{kk}}}.$$
+A partial correlation measures the link between two proteins with the other nine held fixed, and it comes straight from the inverse covariance matrix. The pair `praf - pmek` keeps a correlation of 0.990 either way, so its link is direct.
 
 ### Exercise 6
 
-Compute both the marginal Pearson correlation `marginal_r` from `cor(sachs)` and the exact Gaussian partial correlation `partial_r` from `Theta = solve(S)` across all `55` unordered protein pairs. Replace the code in that chunk to display the top `10` pairs ranked by `abs(partial_r)`, showing `pair`, `marginal_r`, `partial_r`, and `abs_shift` (`abs(marginal_r - partial_r)`) rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it shows the 10 pairs whose correlation shifts the most once the other nine molecules are held fixed. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -302,7 +320,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-6
 #| echo: false
 learnr2::question(
-  "Compute both the marginal Pearson correlation marginal_r from cor(sachs) and the exact Gaussian partial correlation partial_r from Theta = solve(S) across all 55 unordered protein pairs. Replace the code in that chunk to display the top 10 pairs ranked by abs(partial_r), showing pair, marginal_r, partial_r, and abs_shift (abs(marginal_r - partial_r)) rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it shows the 10 pairs whose correlation shifts the most once the other nine molecules are held fixed. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -327,18 +345,18 @@ tibble(
   partial_r = Pcor[idx],
   abs_shift = abs(marginal_r - partial_r)
 ) |>
-  arrange(desc(abs(partial_r))) |>
+  arrange(desc(abs_shift)) |>
   mutate(across(where(is.numeric), ~ round(.x, 3))) |>
   slice_head(n = 10)
 ```
 
 ###
 
-Four canonical signaling links survive conditioning almost unchanged: the MAP-kinase step `praf - pmek` ($r = 0.990$, $\rho_{\text{rest}} = 0.990$), lipid cleavage `plcg - PIP2` ($0.926$ vs $0.903$), stress-kinase coupling `PKC - P38` ($0.959$ vs $0.885$), and `p44_42 - pakts473` ($0.687$ vs $0.719$). Conditioning also sharpens `PIP2 - PIP3` from $0.195$ up to $0.307$ while flipping `plcg - PIP3` negative (`-0.220`).
+`P38 - pjnk` falls from 0.798 to 0.055, because both proteins move with `PKC`. A plain correlation can come from a shared neighbor rather than a direct link.
 
 ### Exercise 7
 
-Now sort those same `55` unordered protein pairs from largest to smallest `abs_shift` (`abs(marginal_r - partial_r)`) and display the top `10` pairs whose apparent association changes most after conditioning on the remaining `9` molecules, rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it fixes at zero the 44 pairs whose absolute partial correlation is below 0.15 and fits the rest with the chapter's Algorithm 17.1, stopping when no entry changes by more than 1e-10. Show the iterations and how closely the fit matches `S` on kept and omitted pairs. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -346,7 +364,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-7
 #| echo: false
 learnr2::question(
-  "Now sort those same 55 unordered protein pairs from largest to smallest abs_shift (abs(marginal_r - partial_r)) and display the top 10 pairs whose apparent association changes most after conditioning on the remaining 9 molecules, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it fixes at zero the 44 pairs whose absolute partial correlation is below 0.15 and fits the rest with the chapter's Algorithm 17.1, stopping when no entry changes by more than 1e-10. Show the iterations and how closely the fit matches S on kept and omitted pairs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -356,52 +374,6 @@ learnr2::question(
 
 ```{r}
 #| label: precision-matrices-and-partial-correlations-in-cell-signaling-7-answer
-#| echo: true
-sachs <- read_csv("data/sachs.csv", show_col_types = FALSE)
-S <- cov(sachs) / 1000
-R <- cor(sachs)
-Theta <- solve(S)
-d_inv <- 1 / sqrt(diag(Theta))
-Pcor <- -Theta * outer(d_inv, d_inv)
-idx <- which(upper.tri(S), arr.ind = TRUE)
-
-tibble(
-  pair = paste0(colnames(S)[idx[, 1]], " - ", colnames(S)[idx[, 2]]),
-  marginal_r = R[idx],
-  partial_r = Pcor[idx],
-  abs_shift = abs(marginal_r - partial_r)
-) |>
-  arrange(desc(abs_shift)) |>
-  mutate(across(where(is.numeric), ~ round(.x, 3))) |>
-  slice_head(n = 10)
-```
-
-###
-
-Look at `P38 - pjnk` at the top: a striking marginal correlation of $0.798$ collapses to a partial correlation of just $0.055$ (`abs_shift = 0.744`) because both kinases co-vary heavily with `PKC` ($r = 0.959$ and $0.814$). Across all `55` pairs, `28` exceed $|r| \ge 0.20$ marginally, yet only `9` retain $|\rho_{jk \mid \text{rest}}| \ge 0.20$ conditionally.
-
-### Exercise 8
-
-When a sparse edge set $E$ is specified in advance, Chapter 17's modified regression procedure (Algorithm 17.1) maximizes the constrained Gaussian log-likelihood $\log \det \Theta - \operatorname{tr}(S\Theta)$ subject to $\theta_{jk} = 0$ for $(j, k) \notin E$ by cycling over nodes $j = 1, \dots, p$ and solving the reduced system $W_{11}^* \beta^* = s_{12}^*$ on node $j$'s active neighbors.
-
-Replace the code in that chunk to constrain all `44` pairs with $|\rho_{jk \mid \text{rest}}| < 0.15$ to zero (retaining the `11` strongest edges), iterate Algorithm 17.1 until $\max |W - W_{\text{old}}| < 10^{-10}$, and return a one-row verification tibble with `active_edges`, `omitted_edges`, `iterations`, `max_excluded_theta` (6 decimal places), `max_active_cov_gap` (maximum $|W_{jk} - S_{jk}|$ across active edges and diagonal, 6 decimal places), and `max_omitted_cov_gap` (maximum $|W_{jk} - S_{jk}|$ across omitted edges, 2 decimal places). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-8
-#| echo: false
-learnr2::question(
-  "Replace the code in that chunk to constrain all 44 pairs with |partial_r| < 0.15 to zero (retaining the 11 strongest edges), iterate Algorithm 17.1 until max |W - W_old| < 1e-10, and return a one-row verification tibble with active_edges, omitted_edges, iterations, max_excluded_theta (6 decimal places), max_active_cov_gap (maximum |W_jk - S_jk| across active edges and diagonal, 6 decimal places), and max_omitted_cov_gap (maximum |W_jk - S_jk| across omitted edges, 2 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
-  type = "reflection",
-  show_text = FALSE
-)
-```
-
-###
-
-```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-8-answer
 #| echo: true
 sachs <- read_csv("data/sachs.csv", show_col_types = FALSE)
 S <- cov(sachs) / 1000
@@ -446,19 +418,19 @@ tibble(
 
 ###
 
-All `44` omitted edges carry exact zeros in $\hat{\Theta}$ (`max_excluded_theta = 0`) while $\hat{W} = \hat{\Theta}^{-1}$ matches $S$ to machine precision on the `11` retained edges and diagonal (`max_active_cov_gap = 0`), adjusting only omitted-edge covariances by up to `74.54` (`PKA - P38`) to form the unique positive-definite completion of $S$. Using the shared model matrix $W_{11}$ rather than $S_{11}$ couples the `11` node regressions so they solve the Lagrange score equation $\Theta^{-1} - S - \Gamma = 0$ jointly.
+The fitted inverse is exactly zero on the 44 omitted pairs, and the fitted covariance matches `S` exactly on the 11 kept pairs. Only the omitted covariances change, by up to 74.54.
 
-### Exercise 9
+### Exercise 8
 
-Make a rough scatterplot of exact Gaussian partial correlation (`partial_r`, vertical) against marginal correlation (`marginal_r`, horizontal) across all `55` unordered protein pairs, adding dashed zero reference lines (`yintercept = 0` and `xintercept = 0`) and a dotted `1:1` identity line (`slope = 1, intercept = 0`). Render.
+Make a rough scatterplot of partial correlation against plain correlation for all 55 pairs, with dashed lines at zero and a dotted line where the two are equal. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-9
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-8
 #| echo: false
 learnr2::question(
-  "Make a rough scatterplot of exact Gaussian partial correlation (partial_r, vertical) against marginal correlation (marginal_r, horizontal) across all 55 unordered protein pairs, adding dashed zero reference lines (yintercept = 0 and xintercept = 0) and a dotted 1:1 identity line (slope = 1, intercept = 0). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough scatterplot of partial correlation against plain correlation for all 55 pairs, with dashed lines at zero and a dotted line where the two are equal. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -469,7 +441,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-9-answer
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-8-answer
 #| echo: true
 #| fig-alt: "Scatterplot of partial correlation versus marginal correlation across 55 unordered signaling protein pairs with dashed zero axes and a dotted 1:1 diagonal. Four strong pairs sit near the upper-right diagonal, while more than twenty moderately correlated pairs collapse toward zero partial correlation."
 sachs <- read_csv("data/sachs.csv", show_col_types = FALSE)
@@ -493,19 +465,19 @@ tibble(
 
 ###
 
-Most points with marginal correlations between `0.15` and `0.45` flatten into a horizontal band around `partial_r = 0`, separating indirect co-regulation from the sparse handful of direct links hugging the `1:1` line.
+Most pairs with plain correlations between 0.15 and 0.45 fall to a partial correlation near zero. The few direct links stay close to the dotted line.
 
-### Exercise 10
+### Exercise 9
 
-Polish that `55`-pair comparison into a publication-ready graphic. Color points by whether $|\rho_{jk \mid \text{rest}}| \ge 0.20$ (`"Direct Conditional Tie (|partial r| >= 0.20)"` vs `"Attenuated or Weak Tie (|partial r| < 0.20)"`), add clean non-overlapping text labels for key pairs (`praf - pmek`, `plcg - PIP2`, `PKC - P38`, `p44_42 - pakts473`, `PIP2 - PIP3`, `PKC - pjnk`, `P38 - pjnk`, `plcg - PIP3`, and `praf - pakts473`), apply `theme_minimal()` with the legend on top, and include a title, a takeaway subtitle citing `0.990`, `0.903`, and the collapse of `P38 - pjnk` from `0.798` to `0.055`, human-readable axis labels, and a source caption. Render.
+Polish that plot. Color the pairs with an absolute partial correlation of at least 0.20, and label the key pairs without overlap. Add a title, a subtitle with the main takeaway, axis labels, a caption, and `theme_minimal()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-10
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-9
 #| echo: false
 learnr2::question(
-  "Polish that 55-pair comparison into a publication-ready graphic. Color points by whether |partial_r| >= 0.20 (\"Direct Conditional Tie (|partial r| >= 0.20)\" vs \"Attenuated or Weak Tie (|partial r| < 0.20)\"), add clean non-overlapping text labels for key pairs (praf - pmek, plcg - PIP2, PKC - P38, p44_42 - pakts473, PIP2 - PIP3, PKC - pjnk, P38 - pjnk, plcg - PIP3, and praf - pakts473), apply theme_minimal() with the legend on top, and include a title, a takeaway subtitle citing 0.990, 0.903, and the collapse of P38 - pjnk from 0.798 to 0.055, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Color the pairs with an absolute partial correlation of at least 0.20, and label the key pairs without overlap. Add a title, a subtitle with the main takeaway, axis labels, a caption, and theme_minimal(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -516,7 +488,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-10-answer
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-9-answer
 #| echo: true
 #| fig-alt: "Polished scatterplot of Gaussian partial correlation versus marginal Pearson correlation across 55 protein pairs from 7,466 immune cells, colored by direct conditional ties (|partial r| >= 0.20, 9 pairs) versus attenuated ties (46 pairs). Direct cascades praf-pmek (0.990) and plcg-PIP2 (0.903) stay near the 1:1 line, whereas P38-pjnk drops from r = 0.798 to partial r = 0.055."
 sachs <- read_csv("data/sachs.csv", show_col_types = FALSE)
@@ -580,14 +552,14 @@ pairs_df |>
 
 ###
 
-Marginal *relevance networks* connect vertices whenever $|r_{jk}|$ exceeds a threshold, conflating shared upstream drive (`P38 - pjnk`) with direct biochemical contact (`praf - pmek`). Furthermore, negative log-likelihoods for covariance graphs are non-convex, whereas modeling sparse entries directly inside $\Theta = \Sigma^{-1}$ yields a strictly convex optimization problem.
+A relevance network joins any two variables with a large plain correlation, so it mixes shared drivers, like `P38 - pjnk`, with direct links, like `praf - pmek`.
 
-### Exercise 11
+### Exercise 10
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-11
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-10
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -601,13 +573,13 @@ learnr2::question(
 
 ###
 
-The scatterplot compares exact Gaussian partial correlations against marginal Pearson correlations across all `55` signaling protein pairs in `7,466` single cells. Nine direct conditional ties with $|\rho_{jk \mid \text{rest}}| \ge 0.20$ stand out, led by `praf - pmek` (`0.990`), `plcg - PIP2` (`0.903`), `PKC - P38` (`0.885`), and `p44_42 - pakts473` (`0.719`), whereas `46` pairs attenuate below `0.20`, including `P38 - pjnk` dropping from $r = 0.798$ to $0.055$ and `praf - pakts473` flipping from $0.274$ to $-0.178$.
+The graphic compares partial and plain correlations for all 55 protein pairs. Nine pairs keep a partial correlation of at least 0.20, led by `praf - pmek` at 0.990, while the rest shrink toward zero, such as `P38 - pjnk`, which falls from 0.798 to 0.055.
 
 ###
 
-Inverting $S$ directly only works when $N > p$, and ad hoc hard thresholding of $\hat{\Theta}$ neither shrinks noisy precision estimates smoothly nor scales when $p$ approaches or exceeds $N$.
+Inverting `S` works only when there are more observations than variables. Cutting small entries to zero by hand also fails to shrink noisy estimates, and it breaks down as the number of variables grows.
 
-### Exercise 12
+### Exercise 11
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -618,7 +590,7 @@ Add precision matrix and partial correlation analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: precision-matrices-and-partial-correlations-in-cell-signaling-12
+#| label: precision-matrices-and-partial-correlations-in-cell-signaling-11
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add precision matrix and partial correlation analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -637,17 +609,15 @@ a1b2c3d Initial setup
 
 ###
 
-When the graph topology $E$ is unknown, $L_1$ regularization discovers zero entries in $\Theta$ and estimates edge strengths simultaneously.
+When the graph is unknown, an L1 penalty can find the zero entries of the inverse covariance and estimate the remaining edges at the same time.
 
 ## Sparse signaling network recovery with the graphical lasso
 
-Rather than picking a graph structure by hand, $L_1$-penalized procedures select sparse signaling edges directly from data. This section compares Meinshausen-Bühlmann nodewise lasso regressions against exact block-coordinate-descent graphical lasso (Algorithm 17.2) across Chapter 17's regularization penalties and maps the resulting networks onto circular **igraph** layouts.
+An L1 penalty can choose a sparse graph from the data instead of by hand. This section compares nodewise lasso regressions with the graphical lasso at several penalties, and draws the networks on a circle with **igraph**.
 
 ### Exercise 1
 
-Meinshausen and Bühlmann (`2006`) approximate Gaussian graph discovery by fitting `11` separate lasso regressions via `glmnet()`, regressing each standardized column $Z_j$ of `Z = scale(as.matrix(sachs))` on `Z[, -j]` (`intercept = FALSE, standardize = FALSE`) and connecting pair $(j, k)$ if *either* slope is nonzero (`or_edges`) or only if *both* slopes are nonzero (`and_edges`).
-
-Start a new chunk in `analysis.qmd` that evaluates this nodewise procedure across `lambda` in `c(0.25, 0.15, 0.08, 0.03)` and returns a four-row tibble with `lambda`, `or_edges`, `and_edges`, and `disagreements` (`or_edges - and_edges`). Render.
+Start a new chunk that standardizes the data and runs a lasso regression of each protein on the other 10, at `lambda` values of 0.25, 0.15, 0.08, and 0.03. For each value, count the pairs where either regression picks the other, the pairs where both do, and the difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -655,7 +625,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that fits nodewise glmnet() lasso regressions on standardized Z = scale(as.matrix(sachs)) (intercept = FALSE, standardize = FALSE) across lambda in c(0.25, 0.15, 0.08, 0.03) and returns a four-row tibble with lambda, or_edges, and_edges, and disagreements (or_edges - and_edges). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that standardizes the data and runs a lasso regression of each protein on the other 10, at lambda values of 0.25, 0.15, 0.08, and 0.03. For each value, count the pairs where either regression picks the other, the pairs where both do, and the difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -693,15 +663,11 @@ map_dfr(seq_along(mb_lambdas), \(li) {
 
 ###
 
-At `lambda = 0.08`, the union rule selects `21` edges while the intersection rule keeps `11`, leaving `10` asymmetric pairs where protein $j$ selects protein $k$ without $k$ selecting $j$ back! Separate nodewise regressions consistently recover the true edge support as $N \to \infty$, yet they neither enforce symmetry nor deliver a coherent positive-definite pair $(\hat{\Sigma}, \hat{\Theta})$.
+At a `lambda` of 0.08, the either rule finds 21 edges and the both rule 11. Separate regressions need not agree with each other, and they do not give a single valid covariance estimate.
 
 ### Exercise 2
 
-The *graphical lasso* (Algorithm 17.2) maximizes the exact $L_1$-penalized Gaussian log-likelihood
-$$\log \det \Theta - \operatorname{tr}(S\Theta) - \lambda \|\Theta\|_1$$
-by initializing $W = S + \lambda I$ and replacing Algorithm 17.1's subset regression with cyclical soft-thresholded coordinate descent $\hat{\beta}_k \leftarrow \operatorname{sign}(z_k)\max(|z_k| - \lambda, 0) / V_{kk}$ on $V = W_{11}$.
-
-Replace the code in that chunk to implement the graphical lasso on `S = cov(sachs) / 1000`, fit Chapter 17's single-network benchmark at `lambda = 14` (Figure 17.1), and return a one-row check table with `lambda`, `n_edges`, `iterations`, `max_symmetry_gap`, and `max_kkt_violation` ($\max \max(|\hat{\Theta}^{-1} - S| - \lambda, 0)$ rounded to `7` decimal places). Render.
+Replace the code in that chunk so that it implements the graphical lasso, the chapter's Algorithm 17.2, and fits it to `S`, the covariance divided by 1,000, with a `lambda` of 14. Show the number of edges, the iterations, and checks of symmetry and of the optimality condition. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -709,7 +675,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to implement the graphical lasso (Algorithm 17.2) on S = cov(sachs) / 1000, fit the single-network benchmark at lambda = 14, and return a one-row check table with lambda, n_edges, iterations, max_symmetry_gap, and max_kkt_violation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it implements the graphical lasso, the chapter's Algorithm 17.2, and fits it to S, the covariance divided by 1,000, with a lambda of 14. Show the number of edges, the iterations, and checks of symmetry and of the optimality condition. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -783,11 +749,11 @@ tibble(
 
 ###
 
-Block-coordinate descent converges in just `3` outer sweeps at `lambda = 14`, recovering `16` nonzero edges while satisfying the convex subgradient optimality bound $|\hat{\Theta}^{-1} - S| \le \lambda$ to `5e-07`. Because every diagonal entry of $\Theta$ is strictly positive, penalizing $\|\Theta\|_1$ simply shifts the solution covariance diagonal to $w_{jj} = s_{jj} + \lambda$.
+The graphical lasso maximizes the Gaussian log-likelihood minus `lambda` times the sum of the absolute entries of the inverse. At a `lambda` of 14, it converges in 3 sweeps and keeps 16 edges.
 
 ### Exercise 3
 
-Inspect how that `lambda = 14` penalty shrinks partial correlations relative to the unpenalized inverse `solve(S)`. Replace the bottom of that chunk to list the top `8` edges at `lambda = 14` ranked by absolute shrunk partial correlation (`glasso_14_pcor`), displaying `pair`, `unpenalized_pcor` (`3` decimals), `glasso_14_pcor` (`3` decimals), and `glasso_14_theta` (`4` decimals). Render.
+Replace the bottom of that chunk so that it lists the 8 strongest edges at a `lambda` of 14, comparing each shrunk partial correlation with the unpenalized one. Show the shrunk entry of the inverse as well. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -795,7 +761,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-3
 #| echo: false
 learnr2::question(
-  "Inspect how that lambda = 14 penalty shrinks partial correlations relative to the unpenalized inverse solve(S). Replace the bottom of that chunk to list the top 8 edges at lambda = 14 ranked by absolute shrunk partial correlation (glasso_14_pcor), displaying pair, unpenalized_pcor (3 decimals), glasso_14_pcor (3 decimals), and glasso_14_theta (4 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the bottom of that chunk so that it lists the 8 strongest edges at a lambda of 14, comparing each shrunk partial correlation with the unpenalized one. Show the shrunk entry of the inverse as well. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -873,11 +839,11 @@ tibble(
 
 ###
 
-Notice how $L_1$ shrinkage pulls `praf - pmek` down from `0.990` to `0.717` and `PKC - P38` from `0.885` to `0.321`, while `P38 - pjnk` jumps from `0.055` up to `0.519`! Because `PKC` has small scaled variance (`8.62`), $|s_{\text{PKC},\text{pjnk}}| = 16.3$ shrinks to zero at `lambda = 14` and routes stress-kinase covariance through high-variance `P38` (`244.80`, $|s_{\text{P38},\text{pjnk}}| = 85.2$).
+`P38 - pjnk` rises from 0.055 to 0.519 under the penalty. The penalty acts on raw covariances, so low-variance `PKC` loses its edge to `pjnk`, and high-variance `P38` takes over that link.
 
 ### Exercise 4
 
-Evaluate your graphical lasso across the four regularization levels in Figure 17.5 — `lambda` in `c(36, 27, 7, 1)` — alongside unpenalized `0`. Replace the bottom of that chunk to return a five-row summary table with `lambda`, `n_edges`, `edge_share` (`n_edges / 55`, `3` decimals), `isolated_nodes` (count of vertices with zero incident edges), `log_det` ($\log \det \hat{\Theta}$, `2` decimals), and `penalized_loglik` ($\log \det \hat{\Theta} - \operatorname{tr}(S\hat{\Theta}) - \lambda \|\hat{\Theta}\|_1$, `2` decimals). Render.
+Replace the bottom of that chunk so that it fits the graphical lasso at `lambda` values of 36, 27, 7, 1, and 0. For each, show the number of edges, their share of 55, the number of isolated proteins, the log determinant, and the penalized log-likelihood. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -885,7 +851,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-4
 #| echo: false
 learnr2::question(
-  "Evaluate your graphical lasso across lambda in c(36, 27, 7, 1, 0) on S = cov(sachs) / 1000 and return a five-row summary table with lambda, n_edges, edge_share (n_edges / 55, 3 decimals), isolated_nodes, log_det (2 decimals), and penalized_loglik (2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the bottom of that chunk so that it fits the graphical lasso at lambda values of 36, 27, 7, 1, and 0. For each, show the number of edges, their share of 55, the number of isolated proteins, the log determinant, and the penalized log-likelihood. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -962,11 +928,11 @@ map_dfr(c(36, 27, 7, 1, 0), \(lam) {
 
 ###
 
-Varying $\lambda$ traces a clean sparsity hierarchy: `55` edges (`100%`) at `lambda = 0`, `29` (`52.7%`, `0` isolated nodes) at `lambda = 1`, `18` (`32.7%`, `2` isolated) at `lambda = 7`, `11` (`20.0%`, `2` isolated) at `lambda = 27`, and `8` (`14.5%`, `3` isolated) at `lambda = 36`. At `lambda = 36`, `PIP3`, `p44_42`, and `pakts473` disconnect completely because none of their raw off-diagonal covariances exceed `36`.
+The graph shrinks from 55 edges at a `lambda` of 0 to 8 at 36. At 36, `PIP3`, `p44_42`, and `pakts473` have no edges, since none of their covariances is larger than 36.
 
 ### Exercise 5
 
-Check which `11` edges survive at `lambda = 27` on `S = cov(sachs) / 1000` and why low-variance proteins drop out first. Replace the bottom of that chunk to list all `11` active edges at `lambda = 27` with `pair`, `s_jk` (`1` decimal), `theta_jk` (`4` decimals), `shrunk_partial_r` (`3` decimals), and `min_endpoint_var` (`pmin(S_jj, S_kk)`, `2` decimals), sorted by `abs(shrunk_partial_r)` descending. Render.
+Replace the bottom of that chunk so that it lists the 11 edges kept at a `lambda` of 27, with each pair's covariance, inverse entry, shrunk partial correlation, and the smaller of its two variances, strongest first. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -974,7 +940,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-5
 #| echo: false
 learnr2::question(
-  "Check which 11 edges survive at lambda = 27 on S = cov(sachs) / 1000. Replace the bottom of that chunk to list all 11 active edges at lambda = 27 with pair, s_jk (1 decimal), theta_jk (4 decimals), shrunk_partial_r (3 decimals), and min_endpoint_var (pmin(S_jj, S_kk), 2 decimals), sorted by abs(shrunk_partial_r) descending. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the bottom of that chunk so that it lists the 11 edges kept at a lambda of 27, with each pair's covariance, inverse entry, shrunk partial correlation, and the smaller of its two variances, strongest first. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1050,17 +1016,11 @@ tibble(
 
 ###
 
-Every single surviving edge at `lambda = 27` has $|s_{jk}| > 27$ (`27.3` for `pakts473 - P38` up to `92.4` for `praf - pmek`), clustering heavily around high-variance `P38` (`7` of `11` edges) and `PKA` (`3` edges). Meanwhile, `p44_42 - pakts473` ($r = 0.687$) is excluded at `lambda = 27` solely because `p44_42` has scaled variance `2.10`, capping $|s_{jk}|$ at `4.3`!
+Every kept edge has a covariance above 27. The pair `p44_42 - pakts473` is left out, despite a correlation of 0.687, because `p44_42` has a tiny variance.
 
 ### Exercise 6
 
-Compare three `11`-edge estimators side by side to isolate that scaling effect:
-
-- `"Glasso on S (lambda = 27)"`: graphical lasso on unstandardized `S = cov(sachs) / 1000`.
-- `"Glasso on R (lambda = 0.38)"`: graphical lasso on the correlation matrix `R = cor(sachs)`.
-- `"Nodewise Lasso AND (lambda = 0.08)"`: Meinshausen-Bühlmann intersection rule on `Z = scale(as.matrix(sachs))`.
-
-Replace the bottom of that chunk to return a three-row tibble with `method`, `n_edges`, `isolated_nodes`, `has_erk_akt` (`"p44_42 - pakts473"` present), `has_pip2_pip3` (`"PIP2 - PIP3"` present), and `shared_with_mb` (count of edges matching `"Nodewise Lasso AND (lambda = 0.08)"`). Render.
+Replace the bottom of that chunk so that it compares three 11-edge graphs: the graphical lasso on `S` at 27, the graphical lasso on the correlation matrix at 0.38, and the nodewise lasso with the both rule at 0.08. Show each graph's isolated proteins, whether it has `p44_42 - pakts473` and `PIP2 - PIP3`, and its edges shared with the nodewise graph. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1068,7 +1028,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-6
 #| echo: false
 learnr2::question(
-  "Compare three 11-edge estimators side by side: \"Glasso on S (lambda = 27)\", \"Glasso on R (lambda = 0.38)\", and \"Nodewise Lasso AND (lambda = 0.08)\". Replace the bottom of that chunk to return a three-row tibble with method, n_edges, isolated_nodes, has_erk_akt, has_pip2_pip3, and shared_with_mb. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the bottom of that chunk so that it compares three 11-edge graphs: the graphical lasso on S at 27, the graphical lasso on the correlation matrix at 0.38, and the nodewise lasso with the both rule at 0.08. Show each graph's isolated proteins, whether it has p44_42 - pakts473 and PIP2 - PIP3, and its edges shared with the nodewise graph. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1164,17 +1124,17 @@ imap_dfr(adj_list, \(A, nm) {
 
 ###
 
-Applying graphical lasso to the correlation matrix `R` (`lambda = 0.38`) immediately recovers `p44_42 - pakts473` (`has_erk_akt = TRUE`) and agrees on `9` of `11` edges with standardized Meinshausen-Bühlmann neighborhood selection, compared with only `4` of `11` for unstandardized `S` (`lambda = 27`)! Standardizing features before isotropic $L_1$ regularization matters just as much for precision matrices as it did for ordinary lasso regression in Chapter 3.
+On the correlation matrix, the graphical lasso finds `p44_42 - pakts473` and shares 9 of its 11 edges with the nodewise graph, against 4 for the graph on `S`. As with the ordinary lasso, standardizing first matters.
 
 ### Exercise 7
 
-Describe what the graphical lasso sparsity table and the three-method 11-edge comparison table show.
+In your own words, what changes when the graphical lasso uses the correlation matrix instead of `S`?
 
 ```{r}
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-7
 #| echo: false
 learnr2::question(
-  "Describe what the graphical lasso sparsity table and the three-method 11-edge comparison table show.",
+  "In your own words, what changes when the graphical lasso uses the correlation matrix instead of S?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -1185,15 +1145,15 @@ learnr2::question(
 
 ###
 
-Across `S = cov(sachs) / 1000`, increasing `lambda` from `0` to `1`, `7`, `27`, and `36` prunes the signaling graph from `55` edges down to `29`, `18`, `11`, and `8` edges while leaving up to `3` low-variance proteins isolated at `lambda = 36`. When all three methods are tuned to `11` edges, graphical lasso on the correlation matrix `R` (`lambda = 0.38`) recovers the low-variance `p44_42 - pakts473` link and shares `9` of `11` edges with standardized nodewise lasso (`lambda = 0.08`), whereas unstandardized graphical lasso on `S` (`lambda = 27`) shares only `4` edges.
+On the correlation matrix, every protein is on the same scale, so low-variance proteins such as `p44_42` are no longer dropped for their small variance. The resulting graph shares 9 of its 11 edges with the nodewise lasso.
 
 ###
 
-For binary rather than continuous vertices ($X_j \in \{0, 1\}$, Section 17.4), pairwise Markov networks become *Ising models* or *Boltzmann machines* with logistic conditional node probabilities $\Pr(X_j = 1 \mid X_{-j})$, where summing the partition function over $2^p$ states motivates nodewise $L_1$ logistic regression and bipartite *restricted Boltzmann machines* ($V_1 \leftrightarrow H \leftrightarrow V_2$) trained via contrastive divergence.
+When the nodes are binary, the same kind of graph is called an Ising model or a Boltzmann machine. Each node then follows a logistic regression on its neighbors.
 
 ### Exercise 8
 
-Build fixed circular vertex coordinates for the `11` signaling proteins in Chapter 17's ring order (`praf`, `pmek`, `plcg`, `PIP2`, `PIP3`, `p44_42`, `pakts473`, `PKA`, `PKC`, `P38`, `pjnk`) paired with short pathway labels (`Raf`, `Mek`, `Plcg`, `PIP2`, `PIP3`, `Erk`, `Akt`, `PKA`, `PKC`, `P38`, `Jnk`) using `make_empty_graph()` and `layout_in_circle()` from **igraph**. Replace the code in that chunk to display `protein`, `label`, `x`, and `y` rounded to `3` decimal places. Render.
+Replace the code in that chunk so that it places the 11 proteins evenly around a circle in this order, with these labels: Raf (`praf`), Mek (`pmek`), Plcg (`plcg`), PIP2, PIP3, Erk (`p44_42`), Akt (`pakts473`), PKA, PKC, P38, and Jnk (`pjnk`). Show each protein's label and coordinates. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1201,7 +1161,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-8
 #| echo: false
 learnr2::question(
-  "Build fixed circular vertex coordinates for the 11 signaling proteins in ring order (praf, pmek, plcg, PIP2, PIP3, p44_42, pakts473, PKA, PKC, P38, pjnk) paired with short pathway labels (Raf, Mek, Plcg, PIP2, PIP3, Erk, Akt, PKA, PKC, P38, Jnk) using make_empty_graph() and layout_in_circle(). Replace the code in that chunk to display protein, label, x, and y rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that it places the 11 proteins evenly around a circle in this order, with these labels: Raf (praf), Mek (pmek), Plcg (plcg), PIP2, PIP3, Erk (p44_42), Akt (pakts473), PKA, PKC, P38, and Jnk (pjnk). Show each protein's label and coordinates. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1233,11 +1193,11 @@ tibble(
 
 ###
 
-Locking all `11` vertices onto fixed unit-circle positions across every facet prevents force-directed layout shifts from obscuring which specific edges enter or drop out as $\lambda$ changes.
+Keeping every protein in the same place in every panel makes it easy to see which edges appear or disappear as `lambda` changes.
 
 ### Exercise 9
 
-Make a rough four-panel network plot (`facet_wrap(~ panel, ncol = 2)`) of the graphical lasso networks on `S = cov(sachs) / 1000` across `lambda` in `c(36, 27, 7, 1)` (matching Figure 17.5), drawing active edges with `geom_segment()`, all `11` circular vertices with `geom_point()`, outward-nudged protein names (`1.2 * x`, `1.2 * y`) with `geom_text()`, and `coord_equal(xlim = c(-1.45, 1.45), ylim = c(-1.45, 1.45))`. Render.
+Make a rough four-panel plot of the graphical lasso networks on `S` at `lambda` values of 36, 27, 7, and 1, with the proteins on the circle, their names just outside it, and a line for each edge. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1245,7 +1205,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-9
 #| echo: false
 learnr2::question(
-  "Make a rough four-panel network plot (facet_wrap(~ panel, ncol = 2)) of the graphical lasso networks on S = cov(sachs) / 1000 across lambda in c(36, 27, 7, 1), drawing active edges with geom_segment(), all 11 circular vertices with geom_point(), outward-nudged protein names (1.2 * x, 1.2 * y) with geom_text(), and coord_equal(xlim = c(-1.45, 1.45), ylim = c(-1.45, 1.45)). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a rough four-panel plot of the graphical lasso networks on S at lambda values of 36, 27, 7, and 1, with the proteins on the circle, their names just outside it, and a line for each edge. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1344,11 +1304,11 @@ ggplot() +
 
 ###
 
-Uniform black lines make tiny residual precision entries at `lambda = 1` (`0.005` partial correlation) look identical to dominant biochemical cascades (`0.964` on `praf - pmek`), while Cartesian tick marks and grey backgrounds add pure chartjunk around a circular graph.
+Every edge is drawn the same, so a partial correlation of 0.005 looks just like the 0.964 of `praf - pmek`. The axis ticks and grey background add nothing to a network drawing.
 
 ### Exercise 10
 
-Polish that four-panel signaling network into a publication-ready graphic. Encode shrunk `|partial correlation|` (`abs_pcor`) in both edge `linewidth` and `alpha`, draw open circular nodes (`shape = 21, fill = "white"`) with bold pathway labels (`Raf` through `Jnk`) positioned cleanly outside the ring (`1.33 * x`, `1.33 * y`), apply `coord_equal(xlim = c(-1.62, 1.62), ylim = c(-1.55, 1.55))` and `theme_void()` with centered title, subtitle, and caption plus top legend, and include all four labeled plot slots (`title`, takeaway `subtitle`, `linewidth` legend title, and `caption`). Render.
+Polish that plot. Make each edge's width and darkness show the size of its shrunk partial correlation, and draw open circles with bold labels outside the ring. Add a title, a subtitle with the main takeaway, a legend title, a caption, and `theme_void()`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1356,7 +1316,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: sparse-signaling-network-recovery-with-the-graphical-lasso-10
 #| echo: false
 learnr2::question(
-  "Polish that four-panel signaling network into a publication-ready graphic. Encode shrunk |partial correlation| (abs_pcor) in both edge linewidth and alpha, draw open circular nodes (shape = 21, fill = \"white\") with bold pathway labels (Raf through Jnk) positioned outside the ring (1.33 * x, 1.33 * y), apply coord_equal(xlim = c(-1.62, 1.62), ylim = c(-1.55, 1.55)) and theme_void() with centered title, subtitle, and caption plus top legend, and include title, takeaway subtitle, linewidth legend title, and source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Polish that plot. Make each edge's width and darkness show the size of its shrunk partial correlation, and draw open circles with bold labels outside the ring. Add a title, a subtitle with the main takeaway, a legend title, a caption, and theme_void(). Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1503,7 +1463,7 @@ ggplot() +
 
 ###
 
-Mapping `|Shrunk Partial r|` to stroke width visually separates structural backbone edges (`Raf`–`Mek`, `Plcg`–`PIP2`, `PKC`–`P38`, `P38`–`Jnk`, and `Erk`–`Akt` at `lambda = 1`) from faint secondary chords, reproducing Figure 17.5's regularization path with quantitative edge strengths overlaid.
+Line width now separates the backbone edges, such as Raf–Mek and Plcg–PIP2, from faint secondary ones. The four panels trace the graphical lasso path from 8 edges to 29.
 
 ### Exercise 11
 
@@ -1524,17 +1484,17 @@ learnr2::question(
 
 ###
 
-The four-panel circular network diagram displays undirected signaling graphs estimated by the graphical lasso across `7,466` single cells at penalties `lambda = 36` (`8` edges), `lambda = 27` (`11` edges), `lambda = 7` (`18` edges), and `lambda = 1` (`29` edges), with edge thickness proportional to absolute shrunk partial correlation. As `lambda` decreases from `36` to `1`, thick core pathways linking `Raf`–`Mek`, `Plcg`–`PIP2`, `PKC`–`P38`, and `P38`–`Jnk` persist across every panel while lower-variance nodes `Erk`, `Akt`, and `PIP3` join the connected network at `lambda = 1`.
+The graphic shows the graphical lasso networks at `lambda` values of 36, 27, 7, and 1, with 8, 11, 18, and 29 edges, and thicker lines for stronger links. Core links such as Raf–Mek, Plcg–PIP2, PKC–P38, and P38–Jnk appear in every panel, while Erk, Akt, and PIP3 join only at a `lambda` of 1.
 
 ###
 
-Undirected Markov networks summarize symmetric conditional dependence across observational measurements, whereas orienting causal arrows (`Raf -> Mek -> Erk`) requires experimental kinase perturbations or directed Bayesian networks.
+An undirected graph shows which variables depend on each other, but not in which direction. Arrows such as Raf to Mek to Erk need experiments or directed models.
 
 ## Summary
 
-This tutorial covered Chapter 17: Undirected Graphical Models from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how Markov conditional independence, Gaussian precision matrices, partial correlations, and the graphical lasso recover sparse intracellular signaling pathways across `7,466` single-cell flow-cytometry measurements of `11` phosphoproteins and phospholipids.
+This tutorial covered Chapter 17: Undirected Graphical Models from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You used precision matrices, partial correlations, and the graphical lasso to find links among 11 signaling molecules measured in 7,466 cells.
 
-For primary methodological and biological sources behind this chapter, consult Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Sparse Inverse Covariance Estimation with the Graphical Lasso*](https://doi.org/10.1093/biostatistics/kxm045) in *Biostatistics*, Nicolai Meinshausen and Peter Bühlmann's [*High-Dimensional Graphs and Variable Selection with the Lasso*](https://doi.org/10.1214/009053606000000281) in *The Annals of Statistics*, and Karen Sachs and coauthors' [*Causal Protein-Signaling Networks Derived from Multiparameter Single-Cell Data*](https://doi.org/10.1126/science.1105809) in *Science*.
+For the sources behind this chapter, read Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Sparse Inverse Covariance Estimation with the Graphical Lasso*](https://doi.org/10.1093/biostatistics/kxm045), Nicolai Meinshausen and Peter Bühlmann's [*High-Dimensional Graphs and Variable Selection with the Lasso*](https://doi.org/10.1214/009053606000000281), and Karen Sachs and coauthors' [*Causal Protein-Signaling Networks Derived from Multiparameter Single-Cell Data*](https://doi.org/10.1126/science.1105809).
 
 ### Exercise 1
 
@@ -1558,7 +1518,7 @@ Your answer should look like `https://github.com/your-github-username/graphical-
 
 ###
 
-Your finished Quarto analysis pairs an exact `55`-pair precision and partial-correlation audit (contrasting direct cascades like `praf - pmek` at `0.990` against `P38 - pjnk` collapsing from `0.798` to `0.055`) with a `4`-panel graphical lasso regularization path from `29` down to `8` edges.
+Your page shows that most strong correlations between proteins vanish once the others are held fixed, and how the graphical lasso thins the network from 29 edges to 8.
 
 ### Exercise 2
 
@@ -1586,7 +1546,7 @@ Your answer should look like `https://your-github-username.github.io/graphical-m
 
 ###
 
-When features outnumber observations altogether ($p \gg N$), the regularized covariance, regression, and subspace ideas developed through Chapter 17 become the centerpiece of Chapter 18's high-dimensional toolkit.
+An L1 penalty that sets most entries to zero works for an inverse covariance matrix just as it does for regression coefficients.
 
 ## Your Answers
 

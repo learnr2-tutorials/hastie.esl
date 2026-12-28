@@ -34,7 +34,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 3: Linear Methods for Regression from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how ordinary least squares, successive orthogonalization, best-subset selection, ridge regression, the lasso, and principal components regression balance bias against variance when predicting log prostate-specific antigen across `97` surgical patients. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 3: Linear Methods for Regression from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how least squares, best-subset selection, ridge regression, the lasso, and principal components regression trade bias against variance, predicting log prostate-specific antigen in 97 patients. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -72,7 +72,7 @@ analysis_files
 
 ###
 
-A regression model stays *linear in the parameters* ($f(X) = \beta_0 + \sum_{j=1}^p X_j \beta_j$) even when the columns $X_j$ contain logarithmic transforms, polynomial powers, interaction products, or binary indicator variables. When training samples are small or noisy, constrained linear fits regularly beat flexible nonlinear learners on unseen observations.
+A model is *linear in the parameters* even when its columns are logs, powers, products, or indicator variables. With small or noisy samples, a constrained linear fit often predicts new cases better than a flexible one.
 
 ### Exercise 2
 
@@ -102,7 +102,7 @@ library(scales)
 
 ###
 
-Attaching **tidyverse** brings in **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for tabular pipelines and graphics, while **glmnet** fits penalized ridge, lasso, and elastic-net trajectories via fast coordinate descent.
+**tidyverse** brings in **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for reading, changing, and plotting data. **glmnet** fits ridge, lasso, and elastic-net paths.
 
 ### Exercise 3
 
@@ -129,11 +129,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Geometrically, ordinary least squares projects the $N$-vector of outcomes $y$ orthogonally onto the subspace spanned by the predictor columns of $X$ via the projection matrix $H = X(X^T X)^{-1} X^T$, making the residual vector $y - \hat{y}$ perpendicular to every column of $X$.
+Least squares projects the outcome vector onto the space spanned by the predictor columns. The residuals that remain are perpendicular to every predictor.
 
 ## Least squares and best-subset selection
 
-Stamey et al. (`1989`) measured eight preoperative clinical variables and log prostate-specific antigen (`lpsa`) in `97` men scheduled for radical prostatectomy, split into `67` training cases and `30` held-out test cases. This section standardizes the predictors across all `97` men, audits ordinary least squares inference and successive orthogonalization on the `67` training cases, and selects a parsimonious subset by ten-fold cross-validation.
+Stamey et al. (1989) measured eight clinical variables and log prostate-specific antigen, `lpsa`, in 97 men, split into 67 training and 30 test cases. This section fits least squares and picks a smaller model by cross-validation.
 
 ### Exercise 1
 
@@ -160,11 +160,11 @@ prostate.csv
 
 ###
 
-In Chapter 3's benchmark protocol, all eight clinical predictors (`lcavol` through `pgg45`) are standardized to zero mean and unit variance across all `97` patients before filtering by the logical `train` indicator (`67` `TRUE`, `30` `FALSE`), putting every regression slope on a comparable one-standard-deviation scale.
+Chapter 3 standardizes all eight predictors across the 97 patients before splitting off the training set. That puts every slope on the same scale, the change in `lpsa` for one standard deviation of the predictor.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/prostate.csv` without column-type messages, standardizes the eight predictors (`lcavol` through `pgg45`) to zero mean and unit standard deviation across all `97` rows, filters to `train == TRUE`, and computes the `8`-by-`8` correlation matrix of those predictors rounded to `3` decimal places as a tibble with a `predictor` column. Render.
+Add a new chunk that reads `data/prostate.csv`, standardizes the eight predictors across all 97 rows, keeps the training rows, and shows the correlations among the predictors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -172,7 +172,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/prostate.csv without column-type messages, standardizes the eight predictors (lcavol through pgg45) to zero mean and unit standard deviation across all 97 rows, filters to train == TRUE, and computes the 8-by-8 correlation matrix of those predictors rounded to 3 decimal places as a tibble with a predictor column. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk that reads data/prostate.csv, standardizes the eight predictors across all 97 rows, keeps the training rows, and shows the correlations among the predictors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -194,11 +194,11 @@ read_csv("data/prostate.csv", show_col_types = FALSE) |>
 
 ###
 
-Among the `67` training men, `gleason` and `pgg45` correlate at `0.757`, while `lcp` correlates at `0.692` with `lcavol` and `0.671` with `svi`. Strong collinearity among pathology scores means bivariate correlations cannot separate direct clinical signal from shared tumor size.
+Among the training men, `gleason` and `pgg45` correlate at 0.757, and `lcp` correlates at 0.692 with `lcavol`. With predictors this correlated, a simple correlation cannot separate a predictor's own effect from what it shares with others.
 
 ### Exercise 3
 
-Replace the code in that chunk to standardize `lcavol` through `pgg45` across all `97` rows, fit an ordinary least squares linear model of `lpsa` on all `8` predictors using the `67` training cases (`train == TRUE`), and return `term`, `estimate`, `std.error`, `statistic`, and `p.value` rounded to `3` decimal places. Render.
+Replace the code to fit a least squares regression of `lpsa` on all 8 standardized predictors, using the 67 training cases, and show its table of coefficients. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -206,7 +206,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to standardize lcavol through pgg45 across all 97 rows, fit an ordinary least squares linear model of lpsa on all 8 predictors using the 67 training cases (train == TRUE), and return term, estimate, std.error, statistic, and p.value rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit a least squares regression of lpsa on all 8 standardized predictors, using the 67 training cases, and show its table of coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -227,11 +227,11 @@ read_csv("data/prostate.csv", show_col_types = FALSE) |>
 
 ###
 
-Each Z-score (`statistic`) equals $\hat{\beta}_j / (\hat{\sigma}\sqrt{v_j})$ and follows a $t_{67 - 9} = t_{58}$ reference distribution (`0.025` cutoff $\pm 2.002$) under Gaussian errors with unbiased residual variance $\hat{\sigma}^2 = \text{RSS} / (N - p - 1)$. Cancer volume (`lcavol`, `0.680`, $Z = 5.366$), prostate weight (`lweight`, `0.263`, $Z = 2.751$), seminal vesicle invasion (`svi`, `0.305`, $Z = 2.469$), and `lbph` (`0.210`, $Z = 2.056$) clear $|Z| > 2$, while `lcp` turns negative (`-0.288`, $Z = -1.867$).
+Each z-score is a slope divided by its standard error, and a size above 2.002 marks significance at 5% here. `lcavol`, `lweight`, `svi`, and `lbph` clear that bar, while `lcp` turns negative, -0.288.
 
 ### Exercise 4
 
-Test whether the four weakest terms (`age`, `lcp`, `gleason`, and `pgg45`) can be dropped simultaneously, and compare held-out test mean squared error (`30` patients with `train == FALSE`) across three models fitted on `train == TRUE`: `"Mean Baseline"` (`lpsa ~ 1`), `"Reduced 4-Predictor"` (`lcavol + lweight + lbph + svi`), and `"Full 8-Predictor OLS"`. Replace the code in that chunk to display `model`, `train_rss` (rounded to `2` decimals), `test_mse`, `test_se`, `f_vs_full`, and `p_vs_full` (rounded to `3` decimals). Render.
+Replace the code to compare three models fit to the training cases: the mean alone, `lcavol` with `lweight`, `lbph`, and `svi`, and all 8 predictors. Show training RSS, test error with its standard error, and an F-test of each against the full model. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -239,7 +239,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-4
 #| echo: false
 learnr2::question(
-  "Test whether the four weakest terms (age, lcp, gleason, and pgg45) can be dropped simultaneously, and compare held-out test mean squared error (30 patients with train == FALSE) across three models fitted on train == TRUE: \"Mean Baseline\" (lpsa ~ 1), \"Reduced 4-Predictor\" (lcavol + lweight + lbph + svi), and \"Full 8-Predictor OLS\". Replace the code in that chunk to display model, train_rss (rounded to 2 decimals), test_mse, test_se, f_vs_full, and p_vs_full (rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare three models fit to the training cases: the mean alone, lcavol with lweight, lbph, and svi, and all 8 predictors. Show training RSS, test error with its standard error, and an F-test of each against the full model. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -282,17 +282,17 @@ list(
 
 ###
 
-Dropping `age`, `lcp`, `gleason`, and `pgg45` raises training RSS only from `29.43` to `32.81`, yielding a nested $F_{4, 58}$ statistic of `1.670` ($p = 0.169$). Full least squares cuts the mean-only base test error in half from `1.057` to `0.521`, and pruning those four noisy predictors lowers held-out test MSE further to `0.456`.
+Dropping the four weakest predictors barely raises the training RSS, and the F-test's p-value is 0.169. On the test set, the smaller model does better, 0.456 against 0.521 for the full model.
 
 ### Exercise 5
 
-In your own words, restate what the recent tables and knowledge drops showed about correlated predictors, the joint F-test, and held-out test error on `prostate.csv`.
+In your own words, what did dropping the four weakest predictors do to training and test error?
 
 ```{r}
 #| label: least-squares-and-best-subset-selection-5
 #| echo: false
 learnr2::question(
-  "In your own words, restate what the recent tables and knowledge drops showed about correlated predictors, the joint F-test, and held-out test error on prostate.csv.",
+  "In your own words, what did dropping the four weakest predictors do to training and test error?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -303,15 +303,15 @@ learnr2::question(
 
 ###
 
-Because `lcp` correlates strongly with `lcavol` (`0.692`) and `svi` (`0.671`), its multivariable slope turns negative and statistically indistinct from zero once `lcavol`, `lweight`, `svi`, and `lbph` are included. Jointly dropping `age`, `lcp`, `gleason`, and `pgg45` yields a non-significant F-statistic of `1.670` ($p = 0.169$), while full least squares cuts held-out test MSE from the `1.057` mean baseline to `0.521`.
+Dropping `age`, `lcp`, `gleason`, and `pgg45` raised the training RSS only a little, from 29.43 to 32.81. It lowered the test error, from 0.521 for the full model to 0.456.
 
 ###
 
-By the Gauss-Markov theorem, ordinary least squares achieves the smallest variance among all *unbiased* linear estimators, yet biased estimators that drop or shrink noisy slopes can still achieve smaller expected test MSE ($\sigma^2 + \text{Var} + \text{Bias}^2$).
+By the Gauss-Markov theorem, least squares has the smallest variance among unbiased linear estimators. A biased estimator that drops or shrinks noisy slopes can still have a smaller test error.
 
 ### Exercise 6
 
-Verify Gram-Schmidt regression by successive orthogonalization for `lcavol` on the `67` training cases. Regress `lcavol` on the other seven predictors (`lweight`, `age`, `lbph`, `svi`, `lcp`, `gleason`, `pgg45`) to obtain its residual vector `z_lcavol`, fit a univariate regression through the origin of `lpsa` on `z_lcavol`, and return a one-row tibble with `ols_lcavol`, `ortho_lcavol`, `centered_ss` ($\sum (x_1 - \bar{x}_1)^2$), `residual_ss` ($\|z_{\text{lcavol}}\|^2$), `ols_se`, and `formula_se` ($\hat{\sigma}_{\text{full}} / \|z_{\text{lcavol}}\|$), rounding sums of squares to `2` decimals and slopes and standard errors to `3` decimals. Render.
+Replace the code to check regression by successive orthogonalization for `lcavol`. Regress `lcavol` on the other seven predictors, then regress `lpsa` on the residuals through the origin. Compare that slope and its standard error with the full model's. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -319,7 +319,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-6
 #| echo: false
 learnr2::question(
-  "Verify Gram-Schmidt regression by successive orthogonalization for lcavol on the 67 training cases. Regress lcavol on the other seven predictors (lweight, age, lbph, svi, lcp, gleason, pgg45) to obtain its residual vector z_lcavol, fit a univariate regression through the origin of lpsa on z_lcavol, and return a one-row tibble with ols_lcavol, ortho_lcavol, centered_ss, residual_ss, ols_se, and formula_se, rounding sums of squares to 2 decimals and slopes and standard errors to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to check regression by successive orthogonalization for lcavol. Regress lcavol on the other seven predictors, then regress lpsa on the residuals through the origin. Compare that slope and its standard error with the full model's. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -350,11 +350,11 @@ tibble(
 
 ###
 
-Regressing `lpsa` through the origin on `z_lcavol` reproduces the exact multivariable `lcavol` slope (`0.680 = 0.680`) and standard error (`0.127 = 0.127`). Adjusting `lcavol` for its seven correlated peers shrinks its usable squared length from `73.36` down to `31.64`, inflating $\text{Var}(\hat{\beta}_j) = \sigma^2 / \|z_j\|^2$ and motivating the $X = QR$ matrix factorization used inside numerical linear solvers.
+The residual regression reproduces the full-model slope for `lcavol`, 0.680. Adjusting for the other predictors shrinks the variation left in `lcavol` from 73.36 to 31.64, which is why its standard error grows.
 
 ### Exercise 7
 
-Evaluate all $2^8 = 256$ possible predictor subsets (`k = 0` through `8`) on the `67` training cases using `combn()`. Replace the code in that chunk to display a nine-row summary with `k`, `best_rss` (lowest training residual sum of squares at size `k`, rounded to `2` decimals), and `best_predictors` (`"+"`-joined variable names, or `"(Intercept)"` at `k = 0`). Render.
+Replace the code to fit all 256 subsets of the 8 predictors on the training cases. For each size from 0 to 8, show the lowest training RSS and the predictors that achieve it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -362,7 +362,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-7
 #| echo: false
 learnr2::question(
-  "Evaluate all 2^8 = 256 possible predictor subsets (k = 0 through 8) on the 67 training cases using combn(). Replace the code in that chunk to display a nine-row summary with k, best_rss (lowest training residual sum of squares at size k, rounded to 2 decimals), and best_predictors (\"+\"-joined variable names, or \"(Intercept)\" at k = 0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit all 256 subsets of the 8 predictors on the training cases. For each size from 0 to 8, show the lowest training RSS and the predictors that achieve it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -394,11 +394,11 @@ map_dfr(0:8, \(k) {
 
 ###
 
-Training `best_rss` falls strictly monotonically from `96.28` at `k = 0` to `44.53` (`lcavol`), `37.09` (`lcavol+lweight`), and `29.43` at `k = 7` and `k = 8`, so in-sample RSS can never choose `k` on its own. For larger feature tables up to `30` or `40` columns, **[leaps](https://cran.r-project.org/package=leaps)** implements Furnival and Wilson's branch-and-bound search without fitting every combination, while greedy forward stepwise regression scales even when $p \gg N$.
+The best training RSS falls with every added predictor, from 96.28 with none to 29.43 with all, so it cannot choose a size on its own. **[leaps](https://cran.r-project.org/package=leaps)** finds the best subsets without fitting every one, for up to about 30 or 40 predictors.
 
 ### Exercise 8
 
-Estimate out-of-sample prediction error across subset sizes `k = 0` through `8` by ten-fold cross-validation on the `67` training cases. Set `set.seed(303)` and assign folds via `sample(rep(1:10, length.out = nrow(tr)))`, refit the best subset of each size `k` inside every nine-tenths training fold before predicting the held-out fold, and display `k`, `cv_mse`, `cv_se` (across the `10` fold MSEs), and logical `within_1se` (`cv_mse <= min(cv_mse) + cv_se_at_min`), rounding numeric columns to `3` decimals. Render.
+Replace the code to estimate the test error of the best subset of each size by 10-fold cross-validation, with `set.seed(303)`, choosing the best subset again inside each fold. Show each size's error, its standard error, and whether it is within one standard error of the minimum. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -406,7 +406,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-8
 #| echo: false
 learnr2::question(
-  "Estimate out-of-sample prediction error across subset sizes k = 0 through 8 by ten-fold cross-validation on the 67 training cases. Set set.seed(303) and assign folds via sample(rep(1:10, length.out = nrow(tr))), refit the best subset of each size k inside every nine-tenths training fold before predicting the held-out fold, and display k, cv_mse, cv_se (across the 10 fold MSEs), and logical within_1se (cv_mse <= min(cv_mse) + cv_se_at_min), rounding numeric columns to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to estimate the test error of the best subset of each size by 10-fold cross-validation, with set.seed(303), choosing the best subset again inside each fold. Show each size's error, its standard error, and whether it is within one standard error of the minimum. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -451,11 +451,11 @@ map_dfr(1:10, \(f) {
 
 ###
 
-Cross-validation MSE reaches its lowest point at `k = 7` (`cv_mse = 0.544`, `cv_se = 0.083`), setting the one-standard-error ceiling at `0.628`. Because the curve is nearly flat from `k = 2` (`0.625`) through `k = 8` (`0.558`), the *one-standard-error rule* chooses the simplest model below `0.628`: the two-predictor subset `k = 2` (`lcavol` and `lweight`).
+Cross-validation error is lowest at size 7, 0.544, which sets a one-standard-error ceiling of 0.628. The *one-standard-error rule* picks the smallest model under that ceiling, size 2, with `lcavol` and `lweight`.
 
 ### Exercise 9
 
-Fit that two-predictor best-subset model (`lpsa ~ lcavol + lweight`) on the `67` standardized training cases and evaluate it on the `30` held-out test cases. Replace the code in that chunk to display `term`, `estimate`, `std.error`, `statistic`, `test_mse`, and `test_se` rounded to `3` decimal places. Render.
+Replace the code to fit `lpsa` on `lcavol` and `lweight` with the training cases. Show its coefficients and its test error with a standard error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -463,7 +463,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: least-squares-and-best-subset-selection-9
 #| echo: false
 learnr2::question(
-  "Fit that two-predictor best-subset model (lpsa ~ lcavol + lweight) on the 67 standardized training cases and evaluate it on the 30 held-out test cases. Replace the code in that chunk to display term, estimate, std.error, statistic, test_mse, and test_se rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit lpsa on lcavol and lweight with the training cases. Show its coefficients and its test error with a standard error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -493,11 +493,11 @@ tidy(fit_sub2) |>
 
 ###
 
-Using just `lcavol` (`0.740`) and `lweight` (`0.316`) trims held-out `test_mse` from `0.521` (full least squares) to `0.492` (`test_se = 0.143`). Be cautious with those nominal `std.error` values (`0.093` and `0.088`): classical least-squares standard errors ignore the `256`-model search that cherry-picked those two variables, understating true sampling uncertainty.
+The two-predictor model lowers test error from 0.521 for full least squares to 0.492. Its standard errors are too small, though, because they ignore the search over 256 models that picked these two.
 
 ### Exercise 10
 
-Make a rough line-and-point plot of ten-fold cross-validation MSE (`cv_mse`) across subset sizes `k = 0` through `8` (`set.seed(303)`), adding one-standard-error vertical error bars (`cv_mse - cv_se` to `cv_mse + cv_se`), a dashed horizontal line at the one-standard-error threshold, and a dotted vertical line at the selected subset size `k = 2`. Render.
+Replace the code with a rough plot of cross-validation error against subset size, with one-standard-error bars, a dashed line at the one-standard-error ceiling, and a dotted line at size 2. Use the same seed. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -505,7 +505,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: least-squares-and-best-subset-selection-10
 #| echo: false
 learnr2::question(
-  "Make a rough line-and-point plot of ten-fold cross-validation MSE (cv_mse) across subset sizes k = 0 through 8 (set.seed(303)), adding one-standard-error vertical error bars (cv_mse - cv_se to cv_mse + cv_se), a dashed horizontal line at the one-standard-error threshold, and a dotted vertical line at the selected subset size k = 2. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough plot of cross-validation error against subset size, with one-standard-error bars, a dashed line at the one-standard-error ceiling, and a dotted line at size 2. Use the same seed. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -558,11 +558,11 @@ ggplot(cv_df, aes(x = k, y = cv_mse)) +
 
 ###
 
-Notice the steep elbow at `k = 1` and `k = 2` followed by wide, overlapping error bars from `k = 2` to `k = 8`: nearly every gain in cross-validated accuracy comes from the first two clinical predictors.
+The curve drops steeply at sizes 1 and 2, and the error bars overlap from 2 to 8. Nearly all the gain comes from the first two predictors.
 
 ### Exercise 11
 
-Polish that cross-validation curve into a publication-ready figure. Show integer tick marks `0` through `8` on the horizontal axis, color points to distinguish `"1-SE Rule Choice (k = 2)"`, `"Minimum CV Error (k = 7)"`, and `"Other Subset Sizes"`, apply `theme_minimal()` with the legend on top, and add a title, a takeaway subtitle citing `0.625`, `0.628`, and `0.544`, human-readable axis labels, and a source caption. Render.
+Improve the plot. Show every subset size on the x-axis and color the chosen size, the minimum, and the rest. Add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme with the legend on top. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -570,7 +570,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: least-squares-and-best-subset-selection-11
 #| echo: false
 learnr2::question(
-  "Polish that cross-validation curve into a publication-ready figure. Show integer tick marks 0 through 8 on the horizontal axis, color points to distinguish \"1-SE Rule Choice (k = 2)\", \"Minimum CV Error (k = 7)\", and \"Other Subset Sizes\", apply theme_minimal() with the legend on top, and add a title, a takeaway subtitle citing 0.625, 0.628, and 0.544, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show every subset size on the x-axis and color the chosen size, the minimum, and the rest. Add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme with the legend on top. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -642,7 +642,7 @@ cv_df |>
 
 ###
 
-Cross-validation is always run strictly inside the `67`-patient training set because choosing the complexity parameter `k` is part of fitting the model, reserving the `30` test patients for a single honest check afterward.
+Cross-validation runs only inside the 67 training patients, because choosing the size is part of fitting the model. The 30 test patients are saved for one honest check at the end.
 
 ### Exercise 12
 
@@ -663,11 +663,11 @@ learnr2::question(
 
 ###
 
-The line-and-error-bar chart plots ten-fold cross-validation MSE and one-standard-error bars across best-subset sizes `0` through `8` on the `67` prostate training patients. Error plunges from `1.550` at `k = 0` to `0.625` at `k = 2` (`lcavol` plus `lweight`), which lies just underneath the dashed `0.628` one-standard-error threshold above the `k = 7` minimum (`0.544`).
+The chart shows the 10-fold cross-validation error of the best subset of each size from 0 to 8, with error bars. Error falls from 1.550 with no predictors to 0.625 with two, just under the dashed ceiling of 0.628 set by the minimum at size 7.
 
 ###
 
-Because subset selection makes a binary keep-or-drop decision on every variable, small perturbations of the training sample can flip which predictors enter and inflate prediction variance compared with continuous shrinkage.
+Subset selection keeps or drops each variable outright. A small change in the training data can flip which predictors enter, which adds variance compared with smooth shrinkage.
 
 ### Exercise 13
 
@@ -699,15 +699,15 @@ a1b2c3d Initial setup
 
 ###
 
-Continuous regularization replaces discrete subset jumps with smooth penalties or low-dimensional projections that tame collinearity directly.
+Ridge and the lasso replace the jumps of subset selection with a smooth penalty on the size of the coefficients. Principal components regression instead projects the predictors onto a few uncorrelated directions.
 
 ## Ridge, lasso, and principal components regression
 
-Rather than making all-or-nothing subset decisions, shrinkage and derived-direction estimators control coefficient size or project correlated inputs onto principal components. This section decomposes the prostate design matrix by singular value decomposition, fits ridge, lasso, and principal components regression, compares all five methods on the `30` held-out test patients, and plots the piecewise-linear lasso trajectory.
+Instead of keeping or dropping predictors, shrinkage methods limit the size of the coefficients, and principal components regression uses a few derived directions. This section fits all three and compares five methods on the test patients.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that reads `data/prostate.csv` without column-type messages, standardizes `lcavol` through `pgg45` across all `97` rows, centers the `67`-row training predictor matrix `X_train` on its column means, computes `svd(X_train)`, and displays a tibble of `component` (`1` to `8`), `singular_value` ($d_j$, rounded to `3` decimals), `eigenvalue` ($d_j^2$, rounded to `2` decimals), and `var_share` ($d_j^2 / \sum d_j^2$, rounded to `3` decimals). Render.
+Start a new chunk that reads `data/prostate.csv`, standardizes the predictors as before, and centers the training predictor matrix. Show its singular values, their squares, and each one's share of the variance. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -715,7 +715,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/prostate.csv without column-type messages, standardizes lcavol through pgg45 across all 97 rows, centers the 67-row training predictor matrix X_train on its column means, computes svd(X_train), and displays a tibble of component (1 to 8), singular_value (d_j, rounded to 3 decimals), eigenvalue (d_j^2, rounded to 2 decimals), and var_share (d_j^2 / sum(d_j^2), rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that reads data/prostate.csv, standardizes the predictors as before, and centers the training predictor matrix. Show its singular values, their squares, and each one's share of the variance. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -745,11 +745,11 @@ tibble(
 
 ###
 
-In the singular value decomposition $X = U D V^T$, the columns of $V$ define orthogonal principal component directions with sample variances $d_j^2 / N$. Component `1` (`singular_value = 15.374`) captures `42.3%` of predictor variance whereas component `8` (`3.448`) captures just `2.1%`, marking a narrow collinear direction where unregularized slopes have high variance.
+The first principal component captures 42.3% of the predictor variance, and the eighth only 2.1%. Slopes have high variance along such a narrow direction, and that is the direction ridge regression shrinks most.
 
 ### Exercise 2
 
-Using those singular values $d_j$ of the centered `67`-by-`8` training matrix, evaluate ridge effective degrees of freedom $\text{df}(\lambda) = \sum_{j=1}^8 d_j^2 / (d_j^2 + \lambda)$ across `lambda = c(0, 2, 10, 24, 100, 500)`, along with the shrinkage multipliers $d_1^2 / (d_1^2 + \lambda)$ (`shrink_pc1`) and $d_8^2 / (d_8^2 + \lambda)$ (`shrink_pc8`), rounded to `3` decimal places. Render.
+Replace the code to show, for a ridge penalty `lambda` of 0, 2, 10, 24, 100, and 500, the effective degrees of freedom and how much ridge shrinks the first and last principal components. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -757,7 +757,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-2
 #| echo: false
 learnr2::question(
-  "Using those singular values d_j of the centered 67-by-8 training matrix, evaluate ridge effective degrees of freedom df(lambda) = sum(d_j^2 / (d_j^2 + lambda)) across lambda = c(0, 2, 10, 24, 100, 500), along with the shrinkage multipliers d_1^2 / (d_1^2 + lambda) (shrink_pc1) and d_8^2 / (d_8^2 + lambda) (shrink_pc8), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to show, for a ridge penalty lambda of 0, 2, 10, 24, 100, and 500, the effective degrees of freedom and how much ridge shrinks the first and last principal components. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -787,11 +787,11 @@ tibble(lambda = c(0, 2, 10, 24, 100, 500)) |>
 
 ###
 
-Because ridge fitted values equal $\hat{y}^{\text{ridge}} = \sum_{j=1}^p u_j \frac{d_j^2}{d_j^2 + \lambda} u_j^T y$, low-variance directions are damped far harder than dominant ones. At $\lambda = 24$, effective degrees of freedom equal `5.000`, keeping `90.8%` of component `1` (`shrink_pc1 = 0.908`) while compressing noisy component `8` to `33.1%` (`shrink_pc8 = 0.331`).
+Ridge shrinks low-variance directions much harder than dominant ones. At a `lambda` of 24, it keeps 90.8% of the first component but only 33.1% of the eighth.
 
 ### Exercise 3
 
-Fit a ten-fold cross-validated ridge regression (`alpha = 0`) on the `67` standardized training cases (`X_tr`, `tr$lpsa`) with `cv.glmnet()` after `set.seed(303)`. Replace the code in that chunk to compare `"lambda.min"` and `"lambda.1se"` in a two-row tibble with `rule`, `lambda`, `cv_mse`, `cv_se`, and held-out `test_mse` (`30` test cases), rounded to `3` decimal places. Render.
+Replace the code to fit ridge regression with **glmnet** on the training cases, using 10-fold cross-validation after `set.seed(303)`. Compare the minimum-error and one-standard-error penalties on cross-validation error and test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -799,7 +799,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-3
 #| echo: false
 learnr2::question(
-  "Fit a ten-fold cross-validated ridge regression (alpha = 0) on the 67 standardized training cases (X_tr, tr$lpsa) with cv.glmnet() after set.seed(303). Replace the code in that chunk to compare \"lambda.min\" and \"lambda.1se\" in a two-row tibble with rule, lambda, cv_mse, cv_se, and held-out test_mse (30 test cases), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit ridge regression with glmnet on the training cases, using 10-fold cross-validation after set.seed(303). Compare the minimum-error and one-standard-error penalties on cross-validation error and test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -836,11 +836,11 @@ map_dfr(c("lambda.min", "lambda.1se"), \(rule) {
 
 ###
 
-Ridge regression leaves the intercept $\beta_0$ unpenalized so shifting $Y$ by a constant shifts every prediction by that exact constant, while its quadratic penalty $\lambda \sum_{j=1}^p \beta_j^2$ corresponds to an independent Gaussian prior $\beta_j \sim N(0, \tau^2)$. Both `lambda.min` (`0.088`, `test_mse = 0.494`) and `lambda.1se` (`0.620`, `test_mse = 0.502`) improve on unregularized least squares (`0.521`).
+Ridge leaves the intercept unpenalized and shrinks every slope toward zero. Both penalties beat least squares on the test set, with errors of 0.494 and 0.502 against 0.521.
 
 ### Exercise 4
 
-Fit a ten-fold cross-validated lasso regression (`alpha = 1`) on the same `67` standardized training cases with `cv.glmnet()` after `set.seed(303)`. Replace the code in that chunk to compare `"lambda.min"` and `"lambda.1se"` with `rule`, `lambda`, `n_nonzero` (count of nonzero predictor slopes), `shrinkage_s` ($\|\hat{\beta}(\lambda)\|_1 / \|\hat{\beta}_{\text{OLS}}\|_1$), and held-out `test_mse`, rounded to `3` decimal places. Render.
+Replace the code to do the same for the lasso, also after `set.seed(303)`. For both penalties, show the number of nonzero slopes, the shrinkage factor, and the test error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -848,7 +848,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-4
 #| echo: false
 learnr2::question(
-  "Fit a ten-fold cross-validated lasso regression (alpha = 1) on the same 67 standardized training cases with cv.glmnet() after set.seed(303). Replace the code in that chunk to compare \"lambda.min\" and \"lambda.1se\" with rule, lambda, n_nonzero (count of nonzero predictor slopes), shrinkage_s (||beta(lambda)||_1 / ||beta_OLS||_1), and held-out test_mse, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to do the same for the lasso, also after set.seed(303). For both penalties, show the number of nonzero slopes, the shrinkage factor, and the test error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -885,11 +885,11 @@ map_dfr(c("lambda.min", "lambda.1se"), \(rule) {
 
 ###
 
-Replacing ridge's circular $L_2$ constraint with the sharp-cornered $L_1$ rhomboid $\sum_{j=1}^p |\beta_j| \le t$ (equivalent to a Laplace prior mode) sets weak slopes to exact zero where loss contours strike a corner. At `lambda.1se = 0.114` (`shrinkage_s = 0.484`), the lasso keeps `5` active predictors and cuts held-out `test_mse` to `0.452`.
+The lasso's penalty has sharp corners, so it sets weak slopes to exactly zero. At the one-standard-error penalty, it keeps 5 predictors and cuts test error to 0.452.
 
 ### Exercise 5
 
-Compare the fitted coefficients side by side across ordinary least squares, one-standard-error ridge (`alpha = 0`), and one-standard-error lasso (`alpha = 1`), using `set.seed(303)` before each `cv.glmnet()` call. Replace the code in that chunk to display a nine-row tibble with `term`, `ols`, `ridge_1se`, and `lasso_1se` rounded to `3` decimal places. Render.
+Replace the code to show the coefficients from least squares, one-standard-error ridge, and one-standard-error lasso side by side, with `set.seed(303)` before each cross-validation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -897,7 +897,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-5
 #| echo: false
 learnr2::question(
-  "Compare the fitted coefficients side by side across ordinary least squares, one-standard-error ridge (alpha = 0), and one-standard-error lasso (alpha = 1), using set.seed(303) before each cv.glmnet() call. Replace the code in that chunk to display a nine-row tibble with term, ols, ridge_1se, and lasso_1se rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to show the coefficients from least squares, one-standard-error ridge, and one-standard-error lasso side by side, with set.seed(303) before each cross-validation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -929,11 +929,11 @@ tibble(
 
 ###
 
-Under orthonormal columns, ridge scales slopes proportionally ($\hat{\beta}_j / (1 + \lambda)$) while lasso applies *soft thresholding* ($\text{sign}(\hat{\beta}_j)(|\hat{\beta}_j| - \lambda)_+$). Here `lasso_1se` zeroes out `age`, `lcp`, and `gleason` completely while **glmnet** solves the path over a descending $\lambda$ grid via cyclical coordinate descent with warm starts.
+Ridge shrinks every slope by a proportion, while the lasso subtracts a fixed amount and stops at zero, which is called *soft thresholding*. Here the lasso drops `age`, `lcp`, and `gleason` entirely.
 
 ### Exercise 6
 
-Fit Principal Components Regression (`PCR`) across `M = 1` through `8` principal components of the centered training matrix `X_train`, projecting the centered test matrix `X_test` (centered using the training column means) onto the first `M` eigenvectors $V_M$ from `svd(X_train)`. Replace the code in that chunk to display `M`, `train_mse`, `test_mse`, and `test_se` rounded to `3` decimal places. Render.
+Replace the code to fit principal components regression with 1 through 8 components of the centered training matrix, centering the test matrix with the training means. Show training error, test error, and its standard error for each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -941,7 +941,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-6
 #| echo: false
 learnr2::question(
-  "Fit Principal Components Regression (PCR) across M = 1 through 8 principal components of the centered training matrix X_train, projecting the centered test matrix X_test (centered using the training column means) onto the first M eigenvectors V_M from svd(X_train). Replace the code in that chunk to display M, train_mse, test_mse, and test_se rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to fit principal components regression with 1 through 8 components of the centered training matrix, centering the test matrix with the training means. Show training error, test error, and its standard error for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -980,11 +980,11 @@ map_dfr(1:8, \(M) {
 
 ###
 
-Because derived components $z_m = X v_m$ are mutually orthogonal, $\hat{\beta}^{\text{pcr}}(M) = \sum_{m=1}^M \hat{\theta}_m v_m$ simply sums `M` univariate regressions and reproduces full least squares at `M = 8` (`test_mse = 0.521`). Truncating just the eighth lowest-variance eigenvector at `M = 7` cuts held-out `test_mse` to `0.449` (`test_se = 0.106`), though all `8` original clinical predictors remain active inside $V_7$.
+With all 8 components, principal components regression is just least squares. Dropping only the eighth component cuts test error to 0.449, though all 8 original predictors still play a part.
 
 ### Exercise 7
 
-Assemble a five-row benchmark comparison on the `30` held-out test patients across `"Ordinary Least Squares"`, `"Ridge (1-SE CV)"`, `"Best Subset (k = 2)"` (`lcavol + lweight`), `"Lasso (1-SE CV)"`, and `"PCR (M = 7)"` (setting `set.seed(303)` before each `cv.glmnet()` fit). Replace the code in that chunk to display `method`, `active_predictors`, `test_mse`, and `test_se` rounded to `3` decimal places. Render.
+Replace the code to compare five methods on the 30 test patients: least squares, one-standard-error ridge, the best subset of size 2, one-standard-error lasso, and principal components regression with 7 components. Use `set.seed(303)` before each cross-validation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -992,7 +992,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: ridge-lasso-and-principal-components-regression-7
 #| echo: false
 learnr2::question(
-  "Assemble a five-row benchmark comparison on the 30 held-out test patients across \"Ordinary Least Squares\", \"Ridge (1-SE CV)\", \"Best Subset (k = 2)\" (lcavol + lweight), \"Lasso (1-SE CV)\", and \"PCR (M = 7)\" (setting set.seed(303) before each cv.glmnet() fit). Replace the code in that chunk to display method, active_predictors, test_mse, and test_se rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to compare five methods on the 30 test patients: least squares, one-standard-error ridge, the best subset of size 2, one-standard-error lasso, and principal components regression with 7 components. Use set.seed(303) before each cross-validation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1046,44 +1046,19 @@ list(
 
 ###
 
-Every regularized or reduced-dimension estimator beats unregularized `"Ordinary Least Squares"` (`test_mse = 0.521`, `test_se = 0.179`), stepping down through `"Ridge (1-SE CV)"` (`0.502`), `"Best Subset (k = 2)"` (`0.492`), `"Lasso (1-SE CV)"` (`0.452` with `5` predictors), and `"PCR (M = 7)"` (`0.449`). With only `30` test patients, standard errors around `0.11` to `0.18` remind us not to over-interpret tiny third-decimal rankings.
+Every method beats least squares, whose test error is 0.521. With only 30 test patients, though, standard errors of 0.11 to 0.18 mean the small differences among the others are not reliable.
 
 ### Exercise 8
 
-Describe what this comparison table shows.
+Replace the code to find the order in which the 8 predictors enter the lasso path, with the shrinkage factor at which each enters and its least squares slope. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
 #| label: ridge-lasso-and-principal-components-regression-8
 #| echo: false
 learnr2::question(
-  "Describe what this comparison table shows.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-The five-row benchmark table compares the number of active clinical predictors, held-out test mean squared error, and test standard error across `30` prostatectomy patients for five regression methods. Ordinary least squares has the highest test MSE at `0.521` with `8` predictors, while `Ridge` (`0.502` with `8`), `Best Subset` (`0.492` with `2`), `Lasso` (`0.452` with `5`), and `PCR (M = 7)` (`0.449` with `8`) all reduce prediction error on unseen patients.
-
-###
-
-Two closely related alternatives extend these ideas: Partial Least Squares in **[pls](https://cran.r-project.org/package=pls)** weights derived directions by response correlation alongside input variance, while Zou and Hastie's elastic net (`0 < alpha < 1` in **glmnet**) blends $L_1$ variable selection with $L_2$ sharing across correlated predictors.
-
-### Exercise 9
-
-Inspect the exact order in which the eight predictors enter the lasso path (`glmnet(X_tr, tr$lpsa, alpha = 1)` on the `67` standardized training cases) as the $L_1$-norm shrinkage factor $s = \|\hat{\beta}(\lambda)\|_1 / \|\hat{\beta}_{\text{OLS}}\|_1$ rises from `0` to `1`. Replace the code in that chunk to display `predictor`, `entry_step` (first column index in `beta` where the slope becomes nonzero), `entry_s` ($s$ at that step), and `ols_coef` ($s = 1$ slope), rounded to `3` decimals and sorted by `entry_step`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
-
-```{r}
-#| label: ridge-lasso-and-principal-components-regression-9
-#| echo: false
-learnr2::question(
-  "Inspect the exact order in which the eight predictors enter the lasso path (glmnet(X_tr, tr$lpsa, alpha = 1) on the 67 standardized training cases) as the L1-norm shrinkage factor s = ||beta(lambda)||_1 / ||beta_OLS||_1 rises from 0 to 1. Replace the code in that chunk to display predictor, entry_step (first column index in beta where the slope becomes nonzero), entry_s (s at that step), and ols_coef (s = 1 slope), rounded to 3 decimals and sorted by entry_step. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to find the order in which the 8 predictors enter the lasso path, with the shrinkage factor at which each enters and its least squares slope. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1092,7 +1067,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-9-answer
+#| label: ridge-lasso-and-principal-components-regression-8-answer
 #| echo: true
 tr <- read_csv("data/prostate.csv", show_col_types = FALSE) |>
   mutate(across(lcavol:pgg45, ~ as.numeric(scale(.x)))) |>
@@ -1116,19 +1091,19 @@ tibble(
 
 ###
 
-Cancer volume (`lcavol`) enters first (`entry_s = 0.034`), followed by `lweight` (`0.211`), `svi` (`0.259`), `pgg45` and `lbph` (`0.380`), `age` (`0.553`), `lcp` (`0.597`), and finally `gleason` (`0.943`). Least Angle Regression in **[lars](https://cran.r-project.org/package=lars)** computes this exact piecewise-linear path analytically by advancing active slopes at equal residual correlation until the next competitor catches up, matching lasso whenever no active coefficient crosses back through zero.
+`lcavol` enters first, followed by `lweight` and `svi`, and `gleason` enters last. Least angle regression, in **[lars](https://cran.r-project.org/package=lars)**, computes this path exactly.
 
-### Exercise 10
+### Exercise 9
 
-Make a rough line plot of the eight lasso coefficient profiles (`coefficient`) on the vertical axis against the $L_1$ shrinkage factor `s` (`0` at all-zero slopes through `1` at the full least squares vector) on the horizontal axis, colored by `predictor`, with a dotted horizontal line at `0` and a dashed vertical line at the one-standard-error cross-validated shrinkage factor (`s = 0.484` from `set.seed(303)`). Render.
+Replace the code with a rough plot of the 8 lasso coefficient paths against the shrinkage factor, with a dotted line at 0 and a dashed line at the one-standard-error choice of 0.484. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-10
+#| label: ridge-lasso-and-principal-components-regression-9
 #| echo: false
 learnr2::question(
-  "Make a rough line plot of the eight lasso coefficient profiles (coefficient) on the vertical axis against the L1 shrinkage factor s (0 at all-zero slopes through 1 at the full least squares vector) on the horizontal axis, colored by predictor, with a dotted horizontal line at 0 and a dashed vertical line at the one-standard-error cross-validated shrinkage factor (s = 0.484 from set.seed(303)). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough plot of the 8 lasso coefficient paths against the shrinkage factor, with a dotted line at 0 and a dashed line at the one-standard-error choice of 0.484. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1139,7 +1114,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-10-answer
+#| label: ridge-lasso-and-principal-components-regression-9-answer
 #| echo: true
 #| fig-alt: "Line plot of eight lasso regression coefficients against L1 shrinkage factor s from 0 to 1, colored by predictor with a vertical dashed line at s = 0.484. Five positive curves (lcavol, lweight, svi, lbph, pgg45) depart zero before s = 0.484, while age, lcp, and gleason depart below zero only to the right of the dashed line."
 tr <- read_csv("data/prostate.csv", show_col_types = FALSE) |>
@@ -1171,19 +1146,19 @@ as_tibble(t(as.matrix(fit_lasso$beta))) |>
 
 ###
 
-Every trajectory on the prostate data is monotone non-decreasing or non-increasing without ever crossing zero, which is the exact condition under which lasso, Least Angle Regression, and infinitesimal forward stagewise boosting ($FS_0$) trace identical paths.
+No path here ever crosses zero. When that holds, the lasso, least angle regression, and forward stagewise regression trace the same paths.
 
-### Exercise 11
+### Exercise 10
 
-Polish that lasso profile chart into a publication-ready figure. Place direct predictor labels right beside their `s = 1` endpoints (extending horizontal limits slightly to `1.13` with breaks every `0.2` from `0.0` to `1.0` and hiding the color legend), keep the zero reference line and dashed vertical line at `s = 0.484`, apply `theme_minimal()`, and add a title, a takeaway subtitle citing the `lcavol`, `lweight`, `svi` entry order and the `5` active predictors at `s = 0.484`, clear axis labels, and a source caption. Render.
+Improve the plot. Label each line at its right end instead of using a legend, and add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-11
+#| label: ridge-lasso-and-principal-components-regression-10
 #| echo: false
 learnr2::question(
-  "Polish that lasso profile chart into a publication-ready figure. Place direct predictor labels right beside their s = 1 endpoints (extending horizontal limits slightly to 1.13 with breaks every 0.2 from 0.0 to 1.0 and hiding the color legend), keep the zero reference line and dashed vertical line at s = 0.484, apply theme_minimal(), and add a title, a takeaway subtitle citing the lcavol, lweight, svi entry order and the 5 active predictors at s = 0.484, clear axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Label each line at its right end instead of using a legend, and add a title, a subtitle that states the main finding, axis labels, a caption, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1194,7 +1169,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-11-answer
+#| label: ridge-lasso-and-principal-components-regression-10-answer
 #| echo: true
 #| fig-alt: "Piecewise-linear lasso coefficient profile plot against L1 shrinkage factor s from 0.0 to 1.0 across 67 prostatectomy training patients, directly labeled at s = 1.0 for all eight predictors. Predictors enter in order lcavol, lweight, and svi, and the dashed 1-SE cross-validation line at s = 0.484 retains five nonzero positive predictors while keeping age, lcp, and gleason at zero."
 tr <- read_csv("data/prostate.csv", show_col_types = FALSE) |>
@@ -1254,14 +1229,14 @@ ggplot(lasso_path, aes(x = s, y = coefficient, color = predictor)) +
 
 ###
 
-Direct endpoint labels make piecewise-linear knots immediately legible: each kink marks a value of $s$ where a new predictor joins the active correlation tie (`0.034`, `0.211`, `0.259`, `0.380`, `0.553`, `0.597`, `0.943`), and the number of nonzero slopes at any knot approximates the lasso's effective degrees of freedom.
+Labels at the ends of the lines make the paths easy to read. Each kink marks a value of the shrinkage factor where a new predictor joins the model.
 
-### Exercise 12
+### Exercise 11
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: ridge-lasso-and-principal-components-regression-12
+#| label: ridge-lasso-and-principal-components-regression-11
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -1275,17 +1250,17 @@ learnr2::question(
 
 ###
 
-The piecewise-linear profile chart traces all eight standardized prostate regression slopes as the $L_1$ shrinkage factor $s$ grows from `0.0` (all slopes zero) to `1.0` (ordinary least squares). Cancer volume (`lcavol`) enters right near zero, followed by `lweight`, `svi`, `pgg45`, and `lbph` before the dashed one-standard-error line at `s = 0.484`, while `age`, `lcp`, and `gleason` remain stuck at zero until larger values of `s`.
+The chart shows how the 8 standardized slopes grow as the lasso shrinkage factor rises from 0 to 1, where it matches least squares. `lcavol` enters first, and five predictors are active at the dashed line at 0.484, while `age`, `lcp`, and `gleason` stay at zero until later.
 
 ###
 
-When predictors belong to natural biological pathways or multi-level categorical dummy blocks, the grouped lasso ($\lambda \sum_{\ell=1}^L \sqrt{p_\ell} \|\beta_\ell\|_2$) extends this $L_1$ sparsity principle so entire variable groups enter or exit together.
+When predictors come in natural groups, such as the indicator columns of one categorical variable, the *group lasso* makes a whole group enter or leave together.
 
 ## Summary
 
-This tutorial covered Chapter 3: Linear Methods for Regression from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how ordinary least squares, successive orthogonalization, best-subset selection, ridge regression, the lasso, and principal components regression balance bias against variance when predicting log prostate-specific antigen across `97` surgical patients.
+This tutorial covered Chapter 3: Linear Methods for Regression from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You learned how least squares, best-subset selection, ridge regression, the lasso, and principal components regression trade bias against variance, predicting log prostate-specific antigen in 97 patients.
 
-For primary methodological papers behind these penalized estimators, read Robert Tibshirani's `1996` article [*Regression Shrinkage and Selection via the Lasso*](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x) and Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Regularization Paths for Generalized Linear Models via Coordinate Descent*](https://doi.org/10.18637/jss.v033.i01), documented on the official **glmnet** website.
+For more, read Robert Tibshirani's 1996 article [*Regression Shrinkage and Selection via the Lasso*](https://doi.org/10.1111/j.2517-6161.1996.tb02080.x) and Jerome Friedman, Trevor Hastie, and Robert Tibshirani's [*Regularization Paths for Generalized Linear Models via Coordinate Descent*](https://doi.org/10.18637/jss.v033.i01), documented on the official **glmnet** website.
 
 ### Exercise 1
 
@@ -1309,7 +1284,7 @@ Your answer should look like `https://github.com/your-github-username/linear-reg
 
 ###
 
-Your finished Quarto report pairs a ten-fold cross-validated best-subset error curve (`k = 2` cutting test MSE from `0.521` to `0.492`) with a directly labeled lasso shrinkage trajectory (`s = 0.484` retaining five predictors and lowering test MSE to `0.452`).
+Your report pairs a best-subset model with two predictors and a test error of 0.492 with a lasso that keeps five predictors and lowers test error to 0.452.
 
 ### Exercise 2
 
@@ -1337,7 +1312,7 @@ Your answer should look like `https://your-github-username.github.io/linear-regr
 
 ###
 
-Linear regression methods anchor modern statistical learning because splines, wavelets, kernels, and high-dimensional penalized classifiers all apply these exact projection and regularization principles in expanded feature spaces.
+Splines, kernels, and penalized classifiers all reuse the projection and regularization ideas of this chapter. They apply them to larger sets of features built from the original inputs.
 
 ## Your Answers
 

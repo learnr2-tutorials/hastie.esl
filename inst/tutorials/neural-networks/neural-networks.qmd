@@ -40,7 +40,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers Chapter 11: Neural Networks from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will learn how single-hidden-layer neural networks extract learned linear projections passed through nonlinear activations, how input standardization, quadratic weight decay, and multi-start probability averaging stabilize nonconvex optimization on a `200`-observation Gaussian mixture, and how `10`-class softmax networks classify `2,007` handwritten `16`-by-`16` U.S. Postal Service digits. Open this tutorial in Chrome or Edge so you can record spoken answers.
+This tutorial covers Chapter 11: Neural Networks from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You will fit neural networks with one hidden layer, first to a simulated two-class mixture to see why weight decay and scaling matter, and then to 2,007 handwritten digits from the U.S. Postal Service. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -78,7 +78,7 @@ analysis_files
 
 ###
 
-Projection pursuit regression and feed-forward neural networks grew out of statistics and artificial intelligence independently around the same two-stage architecture. Both build derived features from linear combinations of the raw predictors $X$ and model the response as a smooth nonlinear function of those projections.
+Projection pursuit regression, from statistics, and neural networks, from artificial intelligence, grew up separately but share one design. Both build new features from linear combinations of the inputs and model the outcome as a nonlinear function of those features.
 
 ### Exercise 2
 
@@ -108,7 +108,7 @@ library(scales)
 
 ###
 
-Loading **tidyverse** attaches **[readr](https://readr.tidyverse.org/)**, **[dplyr](https://dplyr.tidyverse.org/)**, **[tidyr](https://tidyr.tidyverse.org/)**, and **[ggplot2](https://ggplot2.tidyverse.org/)** for tabular workflows and graphics. Brian Ripley's **nnet** package fits single-hidden-layer feed-forward networks using quasi-Newton Broyden-Fletcher-Goldfarb-Shanno (`BFGS`) optimization rather than slow fixed-step batch gradient descent.
+**nnet** fits neural networks with a single hidden layer. It uses the BFGS quasi-Newton optimizer, which converges much faster than plain gradient descent with a fixed step.
 
 ### Exercise 3
 
@@ -135,11 +135,11 @@ analysis.html  analysis.qmd  data
 
 ###
 
-Whereas projection pursuit regression $f(X) = \sum_{m=1}^M g_m(\omega_m^T X)$ estimates a flexible nonparametric ridge smoother $g_m$ along each unit direction $\omega_m$ via Gauss-Newton backfitting, a single-hidden-layer neural network replaces $g_m$ with a parametric logistic sigmoid $\sigma(v) = 1 / (1 + e^{-v})$ whose threshold and steepness are learned jointly across $M$ hidden units.
+Projection pursuit fits a flexible smooth function along each direction it finds. A neural network instead passes each direction through a fixed S-shaped *sigmoid*, and learns only where it rises and how steeply.
 
 ## Weight decay and multiple minima on the Gaussian mixture
 
-Training a feed-forward network minimizes a nonconvex objective with dozens of coupled weights, creating severe overfitting, sensitivity to feature units, and multiple local optima. This section audits quadratic weight decay, input standardization, and multi-start probability averaging on the `200`-point two-class Gaussian mixture benchmark and its `6,831`-point oracle probability lattice.
+A neural network has many weights and an objective with many local minima, so it can overfit, depend on the units of its inputs, and give different answers from different starts. This section tests weight decay, standardization, and averaging over starts on the 200-point mixture from Chapter 2.
 
 ### Exercise 1
 
@@ -166,7 +166,7 @@ mixture_train.csv
 
 ###
 
-Inside a single-hidden-layer network, each hidden unit $m = 1, \dots, M$ computes $Z_m = \sigma(\alpha_{0m} + \alpha_m^T X)$, and each class score $T_k = \beta_{0k} + \beta_k^T Z$ passes through the softmax transformation $f_k(X) = e^{T_k} / \sum_{\ell=1}^K e^{T_\ell}$ so predicted probabilities are positive and sum to `1`.
+Each hidden unit applies a sigmoid to a linear combination of the inputs. The output layer turns the hidden units into one score per class, and the *softmax* function turns those scores into probabilities that are positive and sum to 1.
 
 ### Exercise 2
 
@@ -193,11 +193,11 @@ mixture_grid.csv  mixture_train.csv
 
 ###
 
-With $p = 2$ inputs, $M = 10$ hidden units, and $K = 2$ softmax output units, the network estimates $M(p + 1) = 30$ input-to-hidden weights and $K(M + 1) = 22$ hidden-to-output weights for `52` parameters in total. Fitting `52` nonlinear parameters to `200` noisy two-dimensional points invites memorizing isolated training observations unless complexity is constrained.
+With 2 inputs, 10 hidden units, and 2 output classes, the network has 52 weights. That is a lot of freedom for 200 noisy points, so it can memorize single observations unless something limits it.
 
 ### Exercise 3
 
-Add a new chunk to `analysis.qmd` that reads `data/mixture_train.csv` and `data/mixture_grid.csv` without column-type messages and returns a one-row summary with `n_train`, `mean_x1`, `sd_x1`, `mean_x2`, `sd_x2`, `n_grid`, and the oracle `bayes_error` (`sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)`), rounding numeric summaries to `3` decimal places. Render.
+Add a new chunk to `analysis.qmd` that reads both files and reports, in one row, the number of training points, the mean and standard deviation of `x1` and `x2`, the number of grid points, and the Bayes error. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -205,7 +205,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-3
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/mixture_train.csv and data/mixture_grid.csv without column-type messages and returns a one-row summary with n_train, mean_x1, sd_x1, mean_x2, sd_x2, n_grid, and the oracle bayes_error (sum(marginal * pmin(prob, 1 - prob)) / sum(marginal)), rounding numeric summaries to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a new chunk to analysis.qmd that reads both files and reports, in one row, the number of training points, the mean and standard deviation of x1 and x2, the number of grid points, and the Bayes error. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -232,11 +232,11 @@ tibble(
 
 ###
 
-Before training any neural network, predictors should be standardized to mean `0` and standard deviation `1` using training-set moments (`mean_x1 = 0.785`, `sd_x1 = 1.298`, `mean_x2 = 0.756`, `sd_x2 = 1.026`). Standardization puts random initial weights drawn uniformly near zero (over `[-0.7, 0.7]` in **nnet**) on a common linear operating scale and ensures penalty terms treat every coordinate equally.
+Inputs to a neural network should be standardized with the training means and standard deviations, such as 0.785 and 1.298 for `x1`. Then the small random starting weights and the weight penalty treat every input alike.
 
 ### Exercise 4
 
-Standardize `(x1, x2)` on both `mixture_train.csv` and `mixture_grid.csv` using the training means and standard deviations. Replace the code in that chunk to compare a `0`-hidden-unit linear baseline (`glm()` with `family = binomial` from **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)**) against an unregularized `10`-hidden-unit `2`-class softmax neural network (`nnet()` on `class.ind(tr$y)` with `size = 10`, `decay = 0`, `softmax = TRUE`, `maxit = 400`, `trace = FALSE` after `set.seed(1101)`). Display `model` (`"Logistic Linear (0 Hidden)"` and `"Softmax Net (10 Hidden, decay = 0)"`), `n_weights`, `max_abs_weight` (rounded to `2` decimal places), `train_error`, and `marginal`-weighted `test_error` on `mixture_grid.csv` (rounded to `3` decimal places). Render.
+Standardize `x1` and `x2` with the training means and standard deviations. Compare logistic regression with a softmax network of 10 hidden units, no weight decay, and 400 iterations, fit after setting the seed to 1101. Show the number and largest size of each model's weights, and its training and grid errors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -244,7 +244,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-4
 #| echo: false
 learnr2::question(
-  "Standardize (x1, x2) on both mixture_train.csv and mixture_grid.csv using the training means and standard deviations. Replace the code in that chunk to compare a 0-hidden-unit linear baseline (glm() with family = binomial) against an unregularized 10-hidden-unit 2-class softmax neural network (nnet() on class.ind(tr$y) with size = 10, decay = 0, softmax = TRUE, maxit = 400, trace = FALSE after set.seed(1101)). Display model (\"Logistic Linear (0 Hidden)\" and \"Softmax Net (10 Hidden, decay = 0)\"), n_weights, max_abs_weight (rounded to 2 decimal places), train_error, and marginal-weighted test_error on mixture_grid.csv (rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Standardize x1 and x2 with the training means and standard deviations. Compare logistic regression with a softmax network of 10 hidden units, no weight decay, and 400 iterations, fit after setting the seed to 1101. Show the number and largest size of each model's weights, and its training and grid errors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -286,11 +286,11 @@ tibble(
 
 ###
 
-Without regularization (`decay = 0`), cross-entropy optimization drives individual weights up to `483.38`, turning smooth sigmoids $\sigma(\alpha_{0m} + \|\alpha_m\| \omega_m^T X)$ into hard step thresholds! Training error plunges to `0.100` (`20` errors out of `200` points, far below the `0.210` Bayes floor), while grid `test_error` sits at `0.268`.
+With no penalty, one weight grows to 483.38, which turns smooth sigmoids into sharp steps. Training error drops to 0.100, far below the Bayes error, while grid error is 0.268.
 
 ### Exercise 5
 
-Sweep quadratic weight decay `decay` across `c(0, 0.001, 0.01, 0.05, 0.1, 0.5)` on the standardized mixture inputs, resetting `set.seed(1101)` before each `10`-unit softmax `nnet()` call (`maxit = 400`, `trace = FALSE`). Replace the code in that chunk to display `decay`, `sum_sq_weights` (`sum(fit$wts^2)`, rounded to `2` decimal places), `max_abs_weight` (`2` decimal places), `train_error` (`3` decimal places), and `test_error` (`3` decimal places). Render.
+Fit the same network with weight decay of 0, 0.001, 0.01, 0.05, 0.1, and 0.5, setting the seed to 1101 before each fit. Show the sum of squared weights, the largest weight, and the training and grid errors for each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -298,7 +298,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-5
 #| echo: false
 learnr2::question(
-  "Sweep quadratic weight decay decay across c(0, 0.001, 0.01, 0.05, 0.1, 0.5) on the standardized mixture inputs, resetting set.seed(1101) before each 10-unit softmax nnet() call (maxit = 400, trace = FALSE). Replace the code in that chunk to display decay, sum_sq_weights (sum(fit$wts^2), rounded to 2 decimal places), max_abs_weight (2 decimal places), train_error (3 decimal places), and test_error (3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit the same network with weight decay of 0, 0.001, 0.01, 0.05, 0.1, and 0.5, setting the seed to 1101 before each fit. Show the sum of squared weights, the largest weight, and the training and grid errors for each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -337,11 +337,11 @@ map_dfr(c(0, 0.001, 0.01, 0.05, 0.1, 0.5), \(d) {
 
 ###
 
-Adding ridge-style weight decay $R(\theta) + \lambda \sum \theta_j^2$ shrinks `sum_sq_weights` from `1,248,580.02` at `decay = 0` down to `1,030.81` at `0.01` and `180.21` at `0.05`, trimming `test_error` from `0.268` to `0.243` and `0.245` while `train_error` rises realistically to `0.125` and `0.165`. Pushing `decay` to `0.5` shrinks all weights into the central linear portion of $\sigma(v)$ (`max_abs_weight = 1.48`), collapsing the `10`-unit network right back to the `0.287` linear logistic error rate!
+Weight decay of 0.01 or 0.05 cuts grid error from 0.268 to about 0.245. Too much decay, 0.5, shrinks every weight into the nearly linear middle of the sigmoid, and the network does no better than logistic regression.
 
 ### Exercise 6
 
-Test why input standardization matters under weight decay by rescaling the first feature `100`-fold (`100 * x1`, as if shifting units from meters to centimeters) while keeping `x2` unchanged. Replace the code in that chunk to fit two `10`-unit softmax networks (`decay = 0.05`, `maxit = 400`, `trace = FALSE`, `set.seed(1101)` before each call): one on `"Unstandardized (100 * x1, x2)"` and one on training-standardized `"Standardized (100 * x1, x2)"`, reporting `scaling`, `sum_sq_weights` (`2` decimal places), `train_error` (`3` decimal places), and `test_error` (`3` decimal places). Render.
+Multiply `x1` by 100, as if changing its units, and fit two networks with decay 0.05 and seed 1101: one on the rescaled inputs as they are, and one after standardizing them. Compare their sums of squared weights and their errors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -349,7 +349,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-6
 #| echo: false
 learnr2::question(
-  "Test why input standardization matters under weight decay by rescaling the first feature 100-fold (100 * x1, as if shifting units from meters to centimeters) while keeping x2 unchanged. Replace the code in that chunk to fit two 10-unit softmax networks (decay = 0.05, maxit = 400, trace = FALSE, set.seed(1101) before each call): one on \"Unstandardized (100 * x1, x2)\" and one on training-standardized \"Standardized (100 * x1, x2)\", reporting scaling, sum_sq_weights (2 decimal places), train_error (3 decimal places), and test_error (3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Multiply x1 by 100, as if changing its units, and fit two networks with decay 0.05 and seed 1101: one on the rescaled inputs as they are, and one after standardizing them. Compare their sums of squared weights and their errors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -395,11 +395,11 @@ tibble(
 
 ###
 
-Multiplying `x1` by `100` without standardization pushes initial linear combinations $\alpha_{m1}(100 x_1)$ deep into the flat saturation tails of $\sigma(v)$ where derivatives $\sigma'(v) = \sigma(v)(1 - \sigma(v))$ nearly vanish, while allowing `100 * x1` to achieve any slope with `10,000`-fold smaller squared weight penalty than `x2`! That distortion raises `train_error` from `0.165` to `0.185` and degrades `test_error` from `0.245` to `0.258`, whereas standardizing first makes unit changes completely invariant.
+Without standardizing, grid error rises from 0.245 to 0.258. The weight penalty is far weaker on the rescaled `x1` than on `x2`, so the two inputs are no longer treated alike.
 
 ### Exercise 7
 
-Explore nonconvex local minima across `10` random starting weight configurations (`set.seed(s)` for `s` in `1101:1110`) on the standardized mixture inputs for `decay = 0` versus `decay = 0.05` (`size = 10`, `softmax = TRUE`, `maxit = 400`, `trace = FALSE`). Replace the code in that chunk to return a two-row table with `decay`, `min_err`, `median_err`, and `max_err` across the `10` individual starts, alongside `avg_prob_err` (averaging predicted Class `1` probabilities across all `10` networks) and `avg_wt_err` (naively averaging the `10` weight vectors via `Wts = avg_wts, maxit = 0`), all rounded to `3` decimal places. Render.
+Fit 10 networks with seeds 1101 to 1110, both with no decay and with decay 0.05. For each decay, show the minimum, median, and maximum grid error across starts, and the error from averaging the networks' predicted probabilities and from averaging their weights. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -407,7 +407,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-7
 #| echo: false
 learnr2::question(
-  "Explore nonconvex local minima across 10 random starting weight configurations (set.seed(s) for s in 1101:1110) on the standardized mixture inputs for decay = 0 versus decay = 0.05 (size = 10, softmax = TRUE, maxit = 400, trace = FALSE). Replace the code in that chunk to return a two-row table with decay, min_err, median_err, and max_err across the 10 individual starts, alongside avg_prob_err (averaging predicted Class 1 probabilities across all 10 networks) and avg_wt_err (naively averaging the 10 weight vectors via Wts = avg_wts, maxit = 0), all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit 10 networks with seeds 1101 to 1110, both with no decay and with decay 0.05. For each decay, show the minimum, median, and maximum grid error across starts, and the error from averaging the networks' predicted probabilities and from averaging their weights. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -451,44 +451,19 @@ map_dfr(c(0, 0.05), \(d) {
 
 ###
 
-At `decay = 0`, different random starts converge to wildly different local minima ranging from `0.246` up to `0.321` (`median_err = 0.278`), whereas `decay = 0.05` stabilizes all `10` starts inside `[0.236, 0.246]`. Averaging predicted probabilities across starts (`avg_prob_err = 0.255` and `0.244`) beats the median single network, while averaging weights (`avg_wt_err = 0.427` and `0.353`) fails catastrophically because hidden units are nonlinear and permutation-symmetric across runs!
+Averaging predicted probabilities across starts beats the median single network, but averaging the weights fails badly, with errors of 0.427 and 0.353. Hidden units can come out in any order in different runs, so their weights do not line up.
 
 ### Exercise 8
 
-In your own words, state what the recent outputs and knowledge drops showed about weight decay, input standardization, and averaging predictions versus averaging weights across random starts.
+Replace the code with a rough two-panel plot for the networks with no decay and with decay 0.05, seed 1101. Show the 200 training points colored by class, the network's 0.5 probability contour, and the Bayes 0.5 contour as a dashed line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
 #| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-8
 #| echo: false
 learnr2::question(
-  "In your own words, state what the recent outputs and knowledge drops showed about weight decay, input standardization, and averaging predictions versus averaging weights across random starts.",
-  type = "reflection",
-  allow_audio = TRUE,
-  allow_text = FALSE,
-  max_seconds = 45,
-  show_text = FALSE
-)
-```
-
-###
-
-Quadratic weight decay shrinks extreme synaptic weights so a `10`-unit network avoids overfitting noisy points, cutting grid test error from `0.268` at `decay = 0` down to `0.243`–`0.245` at `decay = 0.01`–`0.05` before excessive decay (`0.5`) collapses the network back to a linear model (`0.287`). Standardizing inputs prevents scale distortions when features are measured in different units (`0.245` vs `0.258` when `x1` is multiplied by `100`), and averaging predicted probabilities across `10` random initializations (`0.255` and `0.244`) outperforms typical single starts whereas averaging weight vectors (`0.427` and `0.353`) ruins predictions because hidden units are nonlinear and interchangeable.
-
-###
-
-Notice the practical rule of thumb that emerges when tuning both `size` ($M$) and `decay` ($\lambda$): specify a generously flexible hidden layer (`10` or more units) so nonlinear structure is not missed, then rely on weight decay and cross-validation to damp excess capacity smoothly.
-
-### Exercise 9
-
-Make a rough two-panel decision-boundary contour plot (`facet_wrap(~ panel)`) comparing the `10`-unit softmax network at `decay = 0` (`set.seed(1101)`) and `decay = 0.05` (`set.seed(1101)`) fitted on standardized inputs, plotting the `200` training points (`x1` horizontal, `x2` vertical, colored by `factor(y)`) alongside solid `0.5` neural-network probability contours and dashed `0.5` Bayes contours on `mixture_grid.csv`. Render.
-
-Take a screenshot of the plot in your rendered page and paste it below.
-
-```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-9
-#| echo: false
-learnr2::question(
-  "Make a rough two-panel decision-boundary contour plot (facet_wrap(~ panel)) comparing the 10-unit softmax network at decay = 0 (set.seed(1101)) and decay = 0.05 (set.seed(1101)) fitted on standardized inputs, plotting the 200 training points (x1 horizontal, x2 vertical, colored by factor(y)) alongside solid 0.5 neural-network probability contours and dashed 0.5 Bayes contours on mixture_grid.csv. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough two-panel plot for the networks with no decay and with decay 0.05, seed 1101. Show the 200 training points colored by class, the network's 0.5 probability contour, and the Bayes 0.5 contour as a dashed line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -499,7 +474,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-9-answer
+#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-8-answer
 #| echo: true
 #| fig-alt: "Two-panel scatterplot of 200 mixture training points colored by binary class 0 and 1 across x1 and x2. In the decay = 0 panel, the solid neural-network 0.5 contour carves jagged islands and sharp spikes around isolated points, whereas in the decay = 0.05 panel it forms a smooth curve closely tracking the dashed Bayes 0.5 contour."
 tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
@@ -531,19 +506,19 @@ ggplot() +
 
 ###
 
-Seeing both `0.5` probability contours side by side exposes what `train_error = 0.100` actually bought at `decay = 0`: an enclosed island around a handful of Class `0` points deep inside Class `1` territory plus razor-sharp spikes on the right where weights near `483` switch sigmoids abruptly from `0` to `1`.
+Without decay, the boundary encloses a small island around a few class 0 points inside class 1, and it has sharp spikes on the right. That is how the network bought its training error of 0.100.
 
-### Exercise 10
+### Exercise 9
 
-Polish that two-panel figure into a publication-ready graphic. Lightly shade each panel's `6,831`-point lattice by the network's predicted class (`nn_prob > 0.5`), label the panels `"No Weight Decay (decay = 0, test = 0.268)"` and `"Weight Decay (decay = 0.05, test = 0.245)"`, encode solid `"Neural Network"` versus dashed `"Bayes Optimal (0.210)"` `0.5` contours in a clean legend above the panels (`theme_minimal()`, `legend.box = "vertical"`), and add a title, a takeaway subtitle citing training and test errors, human-readable coordinate labels, and a source caption. Render.
+Improve the plot. Shade the grid by predicted class, and put each network's grid error in its panel label. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-10
+#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-9
 #| echo: false
 learnr2::question(
-  "Polish that two-panel figure into a publication-ready graphic. Lightly shade each panel's 6,831-point lattice by the network's predicted class (nn_prob > 0.5), label the panels \"No Weight Decay (decay = 0, test = 0.268)\" and \"Weight Decay (decay = 0.05, test = 0.245)\", encode solid \"Neural Network\" versus dashed \"Bayes Optimal (0.210)\" 0.5 contours in a clean legend above the panels (theme_minimal(), legend.box = \"vertical\"), and add a title, a takeaway subtitle citing training and test errors, human-readable coordinate labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Shade the grid by predicted class, and put each network's grid error in its panel label. Add a title, a subtitle that states the main finding, axis labels, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -554,7 +529,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-10-answer
+#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-9-answer
 #| echo: true
 #| fig-alt: "Two-panel decision-boundary map of a 10-hidden-unit softmax network on the 200-point Gaussian mixture over 6,831 grid points. On the left, No Weight Decay (decay = 0, test = 0.268) carves jagged overfitting pockets and an isolated upper-left Class 0 island to reach 0.100 training error, whereas on the right, Weight Decay (decay = 0.05, test = 0.245) smooths the solid boundary right along the dashed Bayes Optimal (0.210) curve."
 tr <- read_csv("data/mixture_train.csv", show_col_types = FALSE)
@@ -638,14 +613,14 @@ ggplot() +
 
 ###
 
-Early neural-network practitioners achieved a qualitatively similar shrinkage effect through *early stopping*, halting gradient descent on a validation curve before weights grew large enough to leave the smooth central portion of $\sigma(v)$.
+*Early stopping* has a similar effect. Halting the optimizer before the weights grow large keeps the network in the smooth middle of the sigmoid.
 
-### Exercise 11
+### Exercise 10
 
 Describe what this graphic shows.
 
 ```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-11
+#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-10
 #| echo: false
 learnr2::question(
   "Describe what this graphic shows.",
@@ -659,13 +634,13 @@ learnr2::question(
 
 ###
 
-The two-panel coordinate plot compares `0.5` decision boundaries for a `10`-hidden-unit softmax neural network trained without weight decay (`decay = 0`) and with quadratic weight decay (`decay = 0.05`) across `200` training observations and `6,831` grid coordinates. Without decay, the solid network boundary carves out jagged spikes and an isolated Class `0` island to reach `0.100` training error (`0.268` test error), whereas `decay = 0.05` eliminates the spurious islands and tracks the dashed `0.210` Bayes optimal curve smoothly at `0.245` test error.
+The plot compares the boundaries of a 10-unit network with and without weight decay against the dashed Bayes boundary. Without decay, the boundary has spikes and an island and a grid error of 0.268, while with decay it follows the Bayes boundary smoothly, at 0.245.
 
 ###
 
-Notice that even on the regularized right-hand panel, individual hidden units cannot be read off like regression slopes because `10` overlapping linear projections span an unidentifiable subspace — a key reason feed-forward networks excel at prediction rather than mechanistic interpretation.
+Even the regularized network cannot be read like a regression. Its 10 hidden units overlap, so no single weight has a clear meaning, which is why neural networks are used more for prediction than for explanation.
 
-### Exercise 12
+### Exercise 11
 
 Commit `analysis.qmd` and push to GitHub with the message:
 
@@ -676,7 +651,7 @@ Add mixture neural network regularization analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-12
+#| label: weight-decay-and-multiple-minima-on-the-gaussian-mixture-11
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd and push to GitHub with the message \"Add mixture neural network regularization analysis\". In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -695,11 +670,11 @@ a1b2c3d Initial setup
 
 ###
 
-Moving from two continuous coordinates to `256`-pixel optical character images multiplies parameter counts dramatically and brings spatial geometry directly into network design.
+Moving from 2 inputs to 256 pixels makes the number of weights grow quickly. It also brings in the spatial layout of the image, which a good network design can use.
 
 ## Handwritten USPS digit recognition with softmax networks
 
-Automated sorting of handwritten ZIP codes on U.S. Postal Service envelopes drove the birth of modern neural-network architectures in the late `1980s` and `1990s`. This section explores `2,007` normalized `16`-by-`16` handwritten digit scans, extracts local `4`-by-`4` spatial receptive-field features, fits regularized `10`-class softmax networks, and diagnoses which digits remain hardest to separate.
+Sorting handwritten ZIP codes for the U.S. Postal Service drove much of the early work on neural networks. This section pools 2,007 scanned digits into coarse blocks, fits 10-class softmax networks, and finds which digits are hardest to tell apart.
 
 ### Exercise 1
 
@@ -726,11 +701,11 @@ mixture_grid.csv  mixture_train.csv  zip_test.csv.gz
 
 ###
 
-Yann LeCun and colleagues at AT&T Bell Laboratories prepared these handwritten numerals from envelopes scanned by the U.S. Postal Service in Buffalo, New York. Raw binary envelope scans of varying sizes and slants were segmented, deslanted, and size-normalized onto a common `16`-by-`16` (`256`-pixel) grayscale grid.
+Yann LeCun and colleagues at AT&T Bell Laboratories prepared these digits from scanned envelopes. Each scan was deslanted and resized to a 16-by-16 grid of 256 grayscale pixels.
 
 ### Exercise 2
 
-Start a new chunk in `analysis.qmd` that reads `data/zip_test.csv.gz` without column-type messages and prints the tibble directly (not `glimpse()`, since there are `257` columns). Render.
+Start a new chunk in `analysis.qmd` that reads `data/zip_test.csv.gz` and prints it as a tibble. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -738,7 +713,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-2
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that reads data/zip_test.csv.gz without column-type messages and prints the tibble directly (not glimpse(), since there are 257 columns). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk in analysis.qmd that reads data/zip_test.csv.gz and prints it as a tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -754,11 +729,11 @@ read_csv("data/zip_test.csv.gz", show_col_types = FALSE)
 
 ###
 
-Column `digit` stores the true numeral `0` through `9`, followed by `256` row-major pixel intensities `p1` through `p256` scaled continuously to `[-1, 1]`, where `-1` denotes pure white paper background (`57.9%` of all pixel entries) and `+1` denotes pure black ink.
+`digit` holds the true numeral, and `p1` to `p256` hold pixel values from -1 for white paper to 1 for black ink. Most pixels, 57.9%, are pure white.
 
 ### Exercise 3
 
-Replace the code in that chunk to summarize class counts `n`, dataset proportions `share`, average pixel intensity `mean_intensity`, and `ink_fraction` (average share of the `256` pixels strictly above `-0.5`) across all `10` digits `0` through `9`, sorted by `digit` and rounded to `3` decimal places. Render.
+Replace the code so that it shows, for each digit, the number of images, its share of the data, its mean pixel intensity, and the share of its pixels with ink, meaning above -0.5. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -766,7 +741,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to summarize class counts n, dataset proportions share, average pixel intensity mean_intensity, and ink_fraction (average share of the 256 pixels strictly above -0.5) across all 10 digits 0 through 9, sorted by digit and rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it shows, for each digit, the number of images, its share of the data, its mean pixel intensity, and the share of its pixels with ink, meaning above -0.5. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -797,11 +772,11 @@ tibble(
 
 ###
 
-Postal ZIP codes in the Northeastern United States begin heavily with `0` and `1`, so `0` (`359` images, `17.9%`) and `1` (`264` images, `13.2%`) appear more than twice as often as `7` (`147` images, `7.3%`). Notice the geometric contrast in ink coverage: wide oval `0` darkens `43.3%` of its `256` pixels (`mean_intensity = -0.265`), whereas centered vertical `1` darkens just `18.6%` (`mean_intensity = -0.689`).
+Zeros, 17.9% of the images, are more than twice as common as sevens, 7.3%. A wide oval 0 inks 43.3% of its pixels, while a thin 1 inks only 18.6%.
 
 ### Exercise 4
 
-Connecting all `256` raw pixels densely to `12` hidden units and `10` outputs requires `3,214` weights (`Net-2` in Chapter 11) and treats pixel order as arbitrary, ignoring `2D` image neighborhoods. Pool each `16`-by-`16` row-major image (`p1` through `p256`) into a `4`-by-`4` lattice of non-overlapping `4`-by-`4` local spatial block averages (`16` features `b11` through `b44`), split reproducibly into `1,400` training images (`sample(nrow(zip_df), 1400)` after `set.seed(1101)`) and `607` held-out test images, and return a one-row tibble with `n_train`, `n_test`, `n_blocks`, `corner_b11` (overall mean of top-left block `b11`), `center_b22`, and `center_b33`, rounded to `3` decimal places. Render.
+Average each image's pixels over a 4-by-4 grid of non-overlapping 4-by-4 blocks, giving 16 features. With seed 1101, split the images into 1,400 for training and 607 for testing. Show the sizes and the means of the top-left block and two center blocks. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -809,7 +784,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-4
 #| echo: false
 learnr2::question(
-  "Pool each 16-by-16 row-major image (p1 through p256) into a 4-by-4 lattice of non-overlapping 4-by-4 local spatial block averages (16 features b11 through b44), split reproducibly into 1,400 training images (sample(nrow(zip_df), 1400) after set.seed(1101)) and 607 held-out test images, and return a one-row tibble with n_train, n_test, n_blocks, corner_b11 (overall mean of top-left block b11), center_b22, and center_b33, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Average each image's pixels over a 4-by-4 grid of non-overlapping 4-by-4 blocks, giving 16 features. With seed 1101, split the images into 1,400 for training and 607 for testing. Show the sizes and the means of the top-left block and two center blocks. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -845,18 +820,11 @@ tibble(
 
 ###
 
-Because every pixel is already intensity-normalized on `[-1, 1]`, keeping the `16` pooled block averages on their natural `[-1, 1]` scale preserves the physical contrast between mostly empty outer corners (`corner_b11 = -0.849`) and active interior stroke blocks (`center_b22 = -0.240`, `center_b33 = -0.180`). Standardizing quiet corner blocks to unit variance would amplify stray border specks instead of stroke geometry.
+Feeding all 256 pixels to a network with 12 hidden units takes 3,214 weights and ignores which pixels sit next to each other. Averaging over blocks keeps the layout of the image in just 16 features.
 
 ### Exercise 5
 
-Compare four `10`-class softmax architectures (`nnet()` on `X_blk[tr_idx, ]` and `class.ind(zip_df$digit)[tr_idx, ]` with `softmax = TRUE`, `maxit = 300`, `trace = FALSE`, resetting `set.seed(1101)` before each fit):
-
-- `"Net-1 Linear (0 Hidden)"`: `size = 0`, `decay = 0`, `skip = TRUE` (multinomial logistic baseline).
-- `"5 Hidden (decay = 0)"`: `size = 5`, `decay = 0`, `skip = FALSE`.
-- `"10 Hidden (decay = 0)"`: `size = 10`, `decay = 0`, `skip = FALSE`.
-- `"10 Hidden (decay = 0.1)"`: `size = 10`, `decay = 0.1`, `skip = FALSE`.
-
-Replace the code in that chunk to display `model`, `n_weights`, `train_acc`, `test_acc`, and `test_error` on the `607` held-out test images, rounded to `3` decimal places. Render.
+Fit four 10-class softmax networks to the block features of the training images, setting the seed to 1101 before each and allowing 300 iterations: no hidden layer, 5 hidden units, 10 hidden units, and 10 hidden units with weight decay 0.1. Compare their numbers of weights and their training and test accuracy. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -864,7 +832,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-5
 #| echo: false
 learnr2::question(
-  "Compare four 10-class softmax architectures (nnet() on X_blk[tr_idx, ] and class.ind(zip_df$digit)[tr_idx, ] with softmax = TRUE, maxit = 300, trace = FALSE, resetting set.seed(1101) before each fit): \"Net-1 Linear (0 Hidden)\" (size = 0, decay = 0, skip = TRUE), \"5 Hidden (decay = 0)\" (size = 5, decay = 0, skip = FALSE), \"10 Hidden (decay = 0)\" (size = 10, decay = 0, skip = FALSE), and \"10 Hidden (decay = 0.1)\" (size = 10, decay = 0.1, skip = FALSE). Replace the code in that chunk to display model, n_weights, train_acc, test_acc, and test_error on the 607 held-out test images, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit four 10-class softmax networks to the block features of the training images, setting the seed to 1101 before each and allowing 300 iterations: no hidden layer, 5 hidden units, 10 hidden units, and 10 hidden units with weight decay 0.1. Compare their numbers of weights and their training and test accuracy. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -918,11 +886,11 @@ pmap_dfr(specs, \(model, size, decay, skip) {
 
 ###
 
-Look at the parameter counts and test errors: `"5 Hidden (decay = 0)"` actually has *fewer* weights (`5 * 17 + 10 * 6 = 145`) than `"Net-1 Linear (0 Hidden)"` (`10 * 17 = 170`) because five hidden units force all `10` digit classes through a `5`-dimensional bottleneck! Expanding to `10` unregularized hidden units (`280` weights) overfits badly (`train_acc = 0.942`, `test_acc = 0.791`), whereas adding `decay = 0.1` lifts held-out accuracy to `0.870` (`test_error = 0.130`).
+With 10 hidden units and no decay, the network overfits, with training accuracy 0.942 but test accuracy 0.791. Weight decay of 0.1 raises test accuracy to 0.870.
 
 ### Exercise 6
 
-Audit per-digit performance of the regularized `"10 Hidden (decay = 0.1)"` softmax network (`set.seed(1101)`) across the `607` held-out test images. Replace the code in that chunk to display `digit` (`0` through `9`), `n_test`, `correct`, `recall` (fraction of true `digit` classified right, rounded to `3` decimal places), and `mean_true_prob` (average predicted softmax probability assigned to the true class, rounded to `3` decimal places). Render.
+Replace the code so that, for the network with 10 hidden units and decay 0.1, it shows each digit's number of test images, number correct, recall, and average predicted probability of the true digit. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -930,7 +898,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-6
 #| echo: false
 learnr2::question(
-  "Audit per-digit performance of the regularized \"10 Hidden (decay = 0.1)\" softmax network (set.seed(1101)) across the 607 held-out test images. Replace the code in that chunk to display digit (0 through 9), n_test, correct, recall (fraction of true digit classified right, rounded to 3 decimal places), and mean_true_prob (average predicted softmax probability assigned to the true class, rounded to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that, for the network with 10 hidden units and decay 0.1, it shows each digit's number of test images, number correct, recall, and average predicted probability of the true digit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -985,11 +953,11 @@ tibble(
 
 ###
 
-Digits with distinctive quadrant geometry achieve over `90%` recall even from `16` coarse block averages: `4` reaches `0.984` (`62` of `63`), `7` reaches `0.955` (`42` of `44`), `1` reaches `0.935`, `0` reaches `0.913`, and `9` reaches `0.909`. By contrast, `5` (`0.636`, `mean_true_prob = 0.639`) and `8` (`0.640`, `mean_true_prob = 0.580`) lag behind by nearly `30` percentage points.
+Digits with distinctive shapes do well even from 16 coarse blocks, such as 4, with recall 0.984. The 5s and 8s lag far behind, at 0.636 and 0.640.
 
 ### Exercise 7
 
-Inspect the top `8` off-diagonal confusion pairs (`truth != predicted`) produced by that `"10 Hidden (decay = 0.1)"` softmax network on the `607` held-out test images. Replace the code in that chunk to display `truth`, `predicted`, and `n` sorted in descending order of `n`. Render.
+Replace the code so that it lists the 8 most common confusions of that network on the test images, with the true digit, the predicted digit, and the count. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -997,7 +965,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-7
 #| echo: false
 learnr2::question(
-  "Inspect the top 8 off-diagonal confusion pairs (truth != predicted) produced by that \"10 Hidden (decay = 0.1)\" softmax network on the 607 held-out test images. Replace the code in that chunk to display truth, predicted, and n sorted in descending order of n. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it lists the 8 most common confusions of that network on the test images, with the true digit, the predicted digit, and the count. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1042,17 +1010,17 @@ tibble(truth = d_zte, predicted = te_pred) |>
 
 ###
 
-Tightly pinched `8`s get misread as vertical `1`s (`7` cases), while `5`s swap with `3`s (`5` cases) and `8`s (`5` cases) because non-overlapping `4`-by-`4` averaging blurs thin central stroke gaps. Overcoming that bottleneck inspired LeCun's *convolutional* architectures (`Net-4` and `Net-5`), where overlapping `3`-by-`3` and `5`-by-`5` local receptive fields share identical filter weights across the image to cut error to `1.6%` (`98.4%` correct) using only `1,060` free parameters!
+Eights are most often misread as 1s, because coarse blocks blur the gaps in their strokes. *Convolutional* networks scan the image with small overlapping filters that use the same weights everywhere, and the book's best one gets 98.4% of the digits right.
 
 ### Exercise 8
 
-In your own words, state what the recent tables showed about unregularized versus regularized `10`-unit softmax networks on the USPS digits and which digits suffer the most confusions under `4`-by-`4` block pooling.
+In your own words, what is a convolutional network?
 
 ```{r}
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-8
 #| echo: false
 learnr2::question(
-  "In your own words, state what the recent tables showed about unregularized versus regularized 10-unit softmax networks on the USPS digits and which digits suffer the most confusions under 4-by-4 block pooling.",
+  "In your own words, what is a convolutional network?",
   type = "reflection",
   allow_audio = TRUE,
   allow_text = FALSE,
@@ -1063,15 +1031,15 @@ learnr2::question(
 
 ###
 
-An unregularized `10`-hidden-unit softmax network (`280` weights) overfits the `1,400` training digits (`0.942` training accuracy vs `0.791` test accuracy, worse than the `0.834` `0`-hidden linear baseline), whereas adding weight decay (`decay = 0.1`) boosts held-out accuracy to `0.870` (`0.130` test error). Under coarse `4`-by-`4` block pooling, digits `4` (`0.984`), `7` (`0.955`), `1` (`0.935`), and `0` (`0.913`) are recognized reliably, whereas `5` (`0.636` recall) and `8` (`0.640` recall) suffer the most confusions with `1` and `3`.
+It scans an image with small, overlapping filters, and each filter uses the same weights at every position. The book's best convolutional network gets 98.4% of the digits right.
 
 ###
 
-Smoothly parameterized neural networks also lend themselves naturally to Bayesian posterior averaging via Hamiltonian Markov Chain Monte Carlo (Neal and Zhang's winning `2003` NIPS Challenge strategy), which averages predictions across hundreds of high-posterior weight draws much like bagging and multi-start ensembles.
+Neural networks can also be fit in a Bayesian way. Neal and Zhang won the 2003 NIPS challenge by averaging the predictions of many networks drawn from the posterior, much like bagging.
 
 ### Exercise 9
 
-Make a rough `2`-by-`5` faceted raster gallery (`geom_raster()`, `facet_wrap(~ digit, nrow = 2)`) showing the average `16`-by-`16` pixel intensity (`p1` through `p256`) for each digit `0` through `9` across all `2,007` envelopes in `zip_test.csv.gz`, reversing the vertical row axis (`scale_y_reverse()`) so row `1` sits at the top of each image. Render.
+Replace the code with a rough grid of 10 raster images, one per digit, showing the average 16-by-16 image of that digit across all 2,007 scans, with row 1 at the top. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1079,7 +1047,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-9
 #| echo: false
 learnr2::question(
-  "Make a rough 2-by-5 faceted raster gallery (geom_raster(), facet_wrap(~ digit, nrow = 2)) showing the average 16-by-16 pixel intensity (p1 through p256) for each digit 0 through 9 across all 2,007 envelopes in zip_test.csv.gz, reversing the vertical row axis (scale_y_reverse()) so row 1 sits at the top of each image. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a rough grid of 10 raster images, one per digit, showing the average 16-by-16 image of that digit across all 2,007 scans, with row 1 at the top. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1111,11 +1079,11 @@ read_csv("data/zip_test.csv.gz", show_col_types = FALSE) |>
 
 ###
 
-Averaging across hundreds of writers reveals why pixel-wise and coarse-block classifiers struggle on `5` and `8`: handwriting slant and loop-height shifts smear interior strokes into a soft central cloud even after `16`-by-`16` box normalization.
+The average images show why 5 and 8 are hard. Differences in slant and loop height across writers blur their middle strokes into a soft cloud.
 
 ### Exercise 10
 
-Polish that `2`-by-`5` prototype gallery into a publication-ready figure. Label each facet header with the digit and its held-out recall percentage from our `"10 Hidden (decay = 0.1)"` softmax network (`"Digit 0 (91.3%)"` through `"Digit 9 (90.9%)"`), overlay dotted `4`-by-`4` block-pooling gridlines at `4.5`, `8.5`, and `12.5` on both axes, map `intensity` from `"white"` (`-1`) to `"grey10"` (`+1`) with `coord_equal()`, apply `theme_minimal()` with panel gridlines removed and legend on top, and add a title, a takeaway subtitle citing overall `87.0%` test accuracy and the gap between `4`/`7` and `5`/`8`, clean axis and fill labels, and a source caption. Render.
+Improve the plot. Label each panel with its digit and test recall, mark the 4-by-4 blocks with dotted lines, and use shades of gray. Add a title, a subtitle that states the main finding, and a caption naming the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1123,7 +1091,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: handwritten-usps-digit-recognition-with-softmax-networks-10
 #| echo: false
 learnr2::question(
-  "Polish that 2-by-5 prototype gallery into a publication-ready figure. Label each facet header with the digit and its held-out recall percentage from our \"10 Hidden (decay = 0.1)\" softmax network (\"Digit 0 (91.3%)\" through \"Digit 9 (90.9%)\"), overlay dotted 4-by-4 block-pooling gridlines at 4.5, 8.5, and 12.5 on both axes, map intensity from \"white\" (-1) to \"grey10\" (+1) with coord_equal(), apply theme_minimal() with panel gridlines removed and legend on top, and add a title, a takeaway subtitle citing overall 87.0% test accuracy and the gap between 4/7 and 5/8, clean axis and fill labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Label each panel with its digit and test recall, mark the 4-by-4 blocks with dotted lines, and use shades of gray. Add a title, a subtitle that states the main finding, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1201,7 +1169,7 @@ zip_df |>
 
 ###
 
-Overlaying the `4`-by-`4` gridlines directly onto the `16`-by-`16` prototypes makes domain-specific architecture concrete: `Digit 4 (98.4%)` leaves top-center `b12`–`b13` open while lighting up `b31`–`b34`, whereas `Digit 5 (63.6%)`, `Digit 8 (64.0%)`, and `Digit 3 (89.1%)` fill the exact same central `b22`–`b33` squares and need overlapping local edge filters to resolve their stroke gaps.
+The block lines show the problem directly. The 3, 5, and 8 all fill the same central blocks, with recall of 89.1%, 63.6%, and 64.0%, so telling them apart needs finer local features.
 
 ### Exercise 11
 
@@ -1222,17 +1190,17 @@ learnr2::question(
 
 ###
 
-The `2`-by-`5` grayscale raster gallery displays the mean `16`-by-`16` pixel image for each handwritten digit `0` through `9` across `2,007` U.S. Postal Service envelopes, overlaid with dotted `4`-by-`4` pooling gridlines and labeled with held-out recall from the regularized `10`-unit softmax network (`87.0%` overall accuracy). Distinct strokes like `Digit 4` (`98.4%`), `Digit 7` (`95.5%`), `Digit 1` (`93.5%`), and `Digit 0` (`91.3%`) show crisp spatial block patterns, whereas `Digit 5` (`63.6%`) and `Digit 8` (`64.0%`) share diffuse central ink blocks that cause the most misclassifications.
+The plot shows the average image of each digit, with dotted lines for the 4-by-4 blocks and each digit's test recall. Distinct shapes such as 4, at 98.4%, are recognized well, while 5 and 8, which share the same central blocks, fall to about 64%.
 
 ###
 
-On larger `60,000`-train / `10,000`-test NIST handwritten digit benchmarks, incorporating spatial structure pushed test error all the way down to `1.1%` for tangent-distance nearest neighbors, `0.8%` for degree-`9` polynomial support vector machines and convolutional `LeNet-5`, and `0.7%` for boosted `LeNet-4`.
+On the larger NIST digit data, methods that use the spatial structure of images reach test errors near 1%. Tangent-distance nearest neighbors get 1.1%, and LeNet-5, a convolutional network, gets 0.8%.
 
 ## Summary
 
-This tutorial covered Chapter 11: Neural Networks from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You have learned how single-hidden-layer neural networks extract learned linear projections passed through nonlinear activations, how input standardization, quadratic weight decay, and multi-start probability averaging stabilize nonconvex optimization on a `200`-observation Gaussian mixture, and how `10`-class softmax networks classify `2,007` handwritten `16`-by-`16` U.S. Postal Service digits.
+This tutorial covered Chapter 11: Neural Networks from [*The Elements of Statistical Learning*](https://hastie.su.domains/ElemStatLearn/) by Trevor Hastie, Robert Tibshirani, and Jerome Friedman. You fit neural networks with one hidden layer, saw how weight decay, standardization, and averaging over starts keep them in check, and used softmax networks to classify handwritten digits.
 
-For foundational primary sources behind the methods and benchmarks in this tutorial, read Yann LeCun and coauthors' postal recognition study [*Backpropagation Applied to Handwritten Zip Code Recognition*](https://doi.org/10.1162/neco.1989.1.4.541) in *Neural Computation* and consult Brian Ripley's [**nnet** package documentation](https://cran.r-project.org/package=nnet) accompanying *Pattern Recognition and Neural Networks*.
+For more, read Yann LeCun and coauthors' [*Backpropagation Applied to Handwritten Zip Code Recognition*](https://doi.org/10.1162/neco.1989.1.4.541) and Brian Ripley's [**nnet** package documentation](https://cran.r-project.org/package=nnet).
 
 ### Exercise 1
 
@@ -1256,7 +1224,7 @@ Your answer should look like `https://github.com/your-github-username/neural-net
 
 ###
 
-Your completed Quarto page pairs a regularized two-dimensional decision-boundary map (`0.245` grid test error at `decay = 0.05` vs `0.268` unregularized) with a `10`-class USPS handwritten digit prototype and softmax recall analysis (`87.0%` held-out accuracy from `16` local spatial blocks).
+Your finished page has two results. Weight decay cuts the grid error on the mixture from 0.268 to 0.245, and 16 block features let a softmax network read 87.0% of the test digits correctly.
 
 ### Exercise 2
 
@@ -1284,7 +1252,7 @@ Your answer should look like `https://your-github-username.github.io/neural-netw
 
 ###
 
-Whether regularized by quadratic weight decay, constrained by convolutional weight sharing, or averaged over Bayesian Markov chain posterior draws, effective neural networks succeed when smooth learned basis expansions are matched to appropriate structural inductive biases.
+Neural networks work best when their flexibility is held in check, by weight decay, by shared weights as in convolutional networks, or by averaging many fits.
 
 ## Your Answers
 
