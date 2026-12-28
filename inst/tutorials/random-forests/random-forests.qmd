@@ -890,7 +890,7 @@ Boosting does not have this problem, because each of its trees considers every p
 
 ### Exercise 6
 
-Replace the code in that chunk with a simulation saved as `noise_sim`, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with `mtry` of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees. Render.
+Replace the code in that chunk with a simulation saved as `noise_sim`, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with `mtry` of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees, a learning rate of 0.08, and 60 rounds. Set the seed again before each forest. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -898,7 +898,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: tree-de-correlation-and-noise-dilution-6
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk with a simulation saved as noise_sim, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with mtry of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with a simulation saved as noise_sim, using seed 1505: 300 training and 500 test rows, 2 signal predictors, and 150 noise predictors. For 5, 25, 50, 100, and 150 noise predictors, record the test error and tree correlation of 60-tree forests with mtry of 2, the default, and up to 20, and the test error of a boosted model with depth-2 trees, a learning rate of 0.08, and 60 rounds. Set the seed again before each forest. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
